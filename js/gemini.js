@@ -9,6 +9,7 @@ import {
   getTodayViString,
 } from './config.js';
 import { callGeminiViaAppsScript } from './drive.js';
+import { splitTextIntoChunks } from './file-parser.js';
 import { normalizeStatus, searchLocalDocuments } from './storage.js';
 
 const GEMINI_INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -285,20 +286,22 @@ export function buildLocalContextSnippet(db, query, categoryId) {
 
   return matches
     .map(({ doc, matchedArticles }) => {
+      const tag =
+        doc.chuyenDe === 'noibo' ? '[TÀI LIỆU NỘI BỘ / CẨM NANG CỦA TỔ]' : '[VĂN BẢN QPPL TRONG KHO DRIVE]';
       const articlesText =
         matchedArticles.length > 0
           ? matchedArticles
-              .map((a) => `  - ${a.soDieu} (${a.tieuDe}): ${a.noiDung.slice(0, 700)}`)
+              .map((a) => `  - ${a.soDieu}${a.tieuDe ? ` (${a.tieuDe})` : ''}: ${a.noiDung.slice(0, 1200)}`)
               .join('\n')
           : (doc.dieuKhoan || [])
-              .slice(0, 3)
-              .map((a) => `  - ${a.soDieu} (${a.tieuDe}): ${a.noiDung.slice(0, 450)}`)
+              .slice(0, 4)
+              .map((a) => `  - ${a.soDieu}${a.tieuDe ? ` (${a.tieuDe})` : ''}: ${a.noiDung.slice(0, 700)}`)
               .join('\n');
 
       return [
-        `[Văn bản trong kho] Số hiệu: ${doc.soHieu} | Tên: ${doc.tenVanBan} | Cơ quan: ${doc.coQuanBanHanh} | Trạng thái: ${doc.trangThaiHieuLuc} | Nguồn: ${doc.nguon || 'Kho nội bộ'}`,
+        `${tag} Số hiệu/Mã: ${doc.soHieu} | Tên: ${doc.tenVanBan} | Cơ quan/Đơn vị: ${doc.coQuanBanHanh} | Trạng thái: ${doc.trangThaiHieuLuc} | Nguồn: ${doc.tenFileGoc || doc.nguon || 'Kho nội bộ'}`,
         doc.tomTat ? `  Tóm tắt: ${doc.tomTat}` : '',
-        articlesText || '  (Chưa có chi tiết điều khoản)',
+        articlesText || '  (Chưa có chi tiết mục/điều khoản)',
       ]
         .filter(Boolean)
         .join('\n');
@@ -354,12 +357,13 @@ export async function queryLegalAssistant({
     `NGÀY HIỆN TẠI THỰC TẾ CỦA HỆ THỐNG: ${todayVi}.`,
     `Mọi nhận định về hiệu lực văn bản quy phạm pháp luật BẮT BUỘC tính tại mốc ngày ${todayVi}.`,
     consultStyleInstruction,
-    `NGUYÊN TẮC BẮT BUỘC CHỐNG BỊA ĐIỀU LUẬT:`,
+    `NGUYÊN TẮC BẮT BUỘC CHỐNG BỊA ĐIỀU LUẬT & KẾT HỢP TÀI LIỆU NỘI BỘ:`,
     `1. Tuyệt đối KHÔNG tự bịa số hiệu văn bản, số điều/khoản/điểm, mức phạt tiền hoặc nội dung điều luật từ trí nhớ mơ hồ.`,
     `2. Đặc biệt lưu ý kiểm chứng các văn bản đã bị thay thế/sửa đổi (ví dụ: Nghị định 282/2025/NĐ-CP thay thế Nghị định 144/2021/NĐ-CP; Luật An ninh mạng 2025 số 116/2025/QH15 thay thế Luật An ninh mạng 2018; Luật Cư trú 2020 VBHN 06/VBHN-VPQH năm 2026 sửa đổi bởi Luật 118/2025/QH15). Không áp dụng nhầm văn bản đã hết hiệu lực.`,
-    `3. ${modeInstruction}`,
-    `4. Nếu không xác minh chắc chắn số điều/khoản hoặc hiệu lực hiện tại, phải đặt trangThaiHieuLuc = "can_doi_chieu" và ghi rõ "Cần đối chiếu trực tiếp văn bản gốc".`,
-    `5. Toàn bộ câu trả lời bằng tiếng Việt chuẩn mực hành chính - pháp lý, thực chiến, dễ đọc nhanh cả trên PC lẫn điện thoại.`,
+    `3. ĐỌC KỸ mục [TÀI LIỆU NỘI BỘ / CẨM NANG CỦA TỔ] và [VĂN BẢN QPPL TRONG KHO DRIVE] bên dưới (bao gồm cẩm nang PDF/Word, bảng biểu Excel, hướng dẫn nội bộ Tổ đã nạp). Nếu tình huống liên quan trực tiếp đến quy trình, biểu mẫu, số liệu hoặc hướng dẫn trong tài liệu nội bộ, hãy áp dụng linh hoạt vào huongXuLyTinhHuong và trích dẫn rõ tên tài liệu/mục tương ứng (đồng thời cảnh báo nếu có văn bản QPPL mới hơn thay thế quy định cũ trong cẩm nang).`,
+    `4. ${modeInstruction}`,
+    `5. Nếu không xác minh chắc chắn số điều/khoản hoặc hiệu lực hiện tại, phải đặt trangThaiHieuLuc = "can_doi_chieu" và ghi rõ "Cần đối chiếu trực tiếp văn bản gốc".`,
+    `6. Toàn bộ câu trả lời bằng tiếng Việt chuẩn mực hành chính - pháp lý, thực chiến, dễ đọc nhanh cả trên PC lẫn điện thoại.`,
   ].join('\n');
 
   const userPrompt = [
@@ -455,70 +459,149 @@ export async function queryLegalAssistant({
 export async function normalizeLegalDocument({
   rawText,
   sourceUrl,
+  fileName = '',
+  fileType = '',
+  multimodalPart = null,
   categoryId,
   groundingMode = 'free_official',
   apiKey,
   appsScriptUrl = '',
   model = DEFAULT_GEMINI_MODEL,
   useServerProxy = false,
+  onProgress = null,
 }) {
   const todayVi = getTodayViString();
   const categoryLabel = getCategoryLabel(categoryId);
 
   const systemInstruction = [
-    `Bạn là chuyên viên chuẩn hóa cơ sở dữ liệu văn bản quy phạm pháp luật Việt Nam.`,
+    `Bạn là chuyên viên chuẩn hóa cơ sở dữ liệu văn bản quy phạm pháp luật & cẩm nang nghiệp vụ Công an Việt Nam.`,
     `NGÀY HIỆN TẠI THỰC TẾ CỦA HỆ THỐNG: ${todayVi}.`,
-    `NHIỆM VỤ: Bóc tách và chuẩn hóa tài liệu người dùng cung cấp (văn bản dán trực tiếp hoặc nội dung tải từ đường dẫn nguồn) thành cấu trúc JSON chuẩn theo từng Điều/Khoản.`,
+    `NHIỆM VỤ: Bóc tách và chuẩn hóa tài liệu người dùng cung cấp (văn bản QPPL, cẩm nang tự soạn PDF/Word, bảng biểu Excel, công văn scan hoặc đường dẫn) thành cấu trúc JSON chuẩn theo từng Điều / Mục / Bảng biểu để AI tra cứu và tư vấn chính xác về sau.`,
     `NGUYÊN TẮC NGHIÊM NGẶT:`,
-    `1. Tuyệt đối KHÔNG tự bịa thêm Điều/Khoản/mức phạt không có trong tài liệu được cung cấp.`,
-    `2. Giữ nguyên tính chính xác về số hiệu văn bản, tên văn bản, cơ quan ban hành, số Điều và nội dung cốt lõi từng khoản/điểm.`,
-    `3. Đánh giá trangThaiHieuLuc tính đến ngày ${todayVi}; nếu là tài liệu nội bộ không rõ ngày hết hiệu lực thì ghi "dang_co_hieu_luc" hoặc "can_doi_chieu" kèm ghi chú rõ.`,
+    `1. Tuyệt đối KHÔNG tự bịa thêm Điều/Khoản/mức phạt hoặc số liệu không có trong tài liệu được cung cấp.`,
+    `2. Giữ nguyên tính chính xác về số hiệu văn bản (nếu là cẩm nang tự soạn không có số hiệu, tạo mã rõ ràng từ tên tài liệu ví dụ: CAM-NANG-CU-TRU), tên tài liệu, cơ quan/đơn vị soạn thảo, và giữ ĐẦY ĐỦ từng Mục / Điều / Dòng bảng biểu quan trọng trong mảng dieuKhoan.`,
+    `3. Với bảng biểu Excel hoặc bảng mức phạt, trình bày nội dung từng nhóm/hành vi rõ ràng, giữ đúng con số, mức phạt, thời hạn, thẩm quyền.`,
+    `4. Đánh giá trangThaiHieuLuc tính đến ngày ${todayVi}; với cẩm nang/tài liệu nội bộ đang sử dụng ghi "dang_co_hieu_luc".`,
   ].join('\n');
 
-  const inputParts = [
-    `Chuyên đề phân loại: ${categoryLabel}`,
-    sourceUrl ? `Link nguồn tham khảo: ${sourceUrl}` : '',
-    rawText
-      ? `Nội dung tài liệu cần bóc tách:\n${rawText}`
-      : `Người dùng chỉ cung cấp link nguồn ở trên. Hãy đọc nội dung từ link và bóc tách các thông tin chính xác có trên trang, tuyệt đối không bịa thêm.`,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-
-  const payload = {
-    model: model || DEFAULT_GEMINI_MODEL,
-    system_instruction: systemInstruction,
-    input: inputParts,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: NORMALIZE_DOC_SCHEMA,
-    },
-  };
-
-  if (sourceUrl && groundingMode === 'paid_grounding') {
-    payload.tools = [{ type: 'url_context' }, { type: 'google_search' }];
+  async function runSingleNormalization(inputContent, extraTools = []) {
+    const payload = {
+      model: model || DEFAULT_GEMINI_MODEL,
+      system_instruction: systemInstruction,
+      input: inputContent,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: NORMALIZE_DOC_SCHEMA,
+      },
+    };
+    if (extraTools.length > 0) {
+      payload.tools = extraTools;
+    }
+    const rawData = await callGeminiInteractions({ apiKey, useServerProxy, appsScriptUrl, payload });
+    const { combinedText } = extractInteractionOutput(rawData);
+    const parsed = parseJsonSafely(combinedText);
+    if (!parsed) {
+      throw new Error('Không thể chuẩn hóa văn bản sang JSON. Vui lòng kiểm tra lại nội dung đầu vào.');
+    }
+    return parsed;
   }
 
-  const rawData = await callGeminiInteractions({ apiKey, useServerProxy, appsScriptUrl, payload });
-  const { combinedText } = extractInteractionOutput(rawData);
-  const parsed = parseJsonSafely(combinedText);
+  // Trường hợp 1: Tệp PDF scan hoặc Ảnh chụp công văn (Multimodal OCR trực tiếp bằng Gemini)
+  if (multimodalPart && multimodalPart.base64) {
+    if (onProgress) {
+      onProgress(`Đang gửi tệp "${fileName || 'tài liệu scan'}" cho Gemini đọc chữ (OCR) và tách cấu trúc...`);
+    }
+    const promptText = [
+      `Chuyên đề phân loại: ${categoryLabel}`,
+      fileName ? `Tên tệp gốc: ${fileName}` : '',
+      sourceUrl ? `Link nguồn tham khảo: ${sourceUrl}` : '',
+      rawText ? `Ghi chú / văn bản bổ sung:\n${rawText}` : '',
+      `Hãy đọc kỹ toàn bộ nội dung trong tệp đính kèm (OCR chính xác tiếng Việt có dấu, bảng biểu, số hiệu, điều khoản) và chuẩn hóa sang JSON theo đúng cấu trúc yêu cầu, tuyệt đối không bịa thêm.`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
-  if (!parsed) {
-    throw new Error('Không thể chuẩn hóa văn bản sang JSON. Vui lòng kiểm tra lại nội dung đầu vào.');
+    const inputArray = [
+      {
+        type: multimodalPart.mediaType === 'image' ? 'image' : 'document',
+        mime_type: multimodalPart.mimeType,
+        data: multimodalPart.base64,
+      },
+      { type: 'text', text: promptText },
+    ];
+
+    const parsed = await runSingleNormalization(inputArray);
+    return buildNormalizedDocObject(parsed, { categoryId, sourceUrl, fileName, fileType });
   }
 
+  // Trường hợp 2: Văn bản trích từ Word / Excel / PDF text / Dán trực tiếp (hỗ trợ tự chia phần nếu dài!)
+  const chunks = rawText ? splitTextIntoChunks(rawText, 14000) : [''];
+  const extraTools = sourceUrl && groundingMode === 'paid_grounding' ? [{ type: 'url_context' }, { type: 'google_search' }] : [];
+
+  let mergedHeader = null;
+  const allArticles = [];
+
+  for (let idx = 0; idx < chunks.length; idx++) {
+    if (onProgress) {
+      onProgress(
+        chunks.length > 1
+          ? `Đang bóc tách tài liệu dài "${fileName || 'văn bản'}" — phần ${idx + 1}/${chunks.length}...`
+          : `Đang gọi Gemini bóc tách cấu trúc Điều/Mục cho "${fileName || 'văn bản'}"...`
+      );
+    }
+
+    const chunkPrompt = [
+      `Chuyên đề phân loại: ${categoryLabel}`,
+      fileName ? `Tên tệp gốc: ${fileName}` : '',
+      sourceUrl ? `Link nguồn tham khảo: ${sourceUrl}` : '',
+      chunks.length > 1 ? `Đây là PHẦN ${idx + 1}/${chunks.length} của cùng một tài liệu dài.` : '',
+      chunks[idx]
+        ? `Nội dung cần bóc tách:\n${chunks[idx]}`
+        : `Người dùng chỉ cung cấp link nguồn ở trên. Hãy đọc nội dung từ link và bóc tách các thông tin chính xác có trên trang, tuyệt đối không bịa thêm.`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const parsed = await runSingleNormalization(chunkPrompt, extraTools);
+    if (!mergedHeader) {
+      mergedHeader = parsed;
+    } else if (parsed.tomTat && !mergedHeader.tomTat) {
+      mergedHeader.tomTat = parsed.tomTat;
+    }
+
+    if (Array.isArray(parsed.dieuKhoan)) {
+      for (const art of parsed.dieuKhoan) {
+        if (art && (art.soDieu || art.noiDung)) {
+          allArticles.push(art);
+        }
+      }
+    }
+  }
+
+  return buildNormalizedDocObject(
+    { ...(mergedHeader || {}), dieuKhoan: allArticles },
+    { categoryId, sourceUrl, fileName, fileType }
+  );
+}
+
+function buildNormalizedDocObject(parsed, { categoryId, sourceUrl, fileName, fileType }) {
+  const fallbackCode = fileName
+    ? fileName.replace(/\.[^.]+$/, '').slice(0, 40)
+    : 'TL-NOI-BO';
   return {
-    soHieu: String(parsed.soHieu || 'TL-NOI-BO').trim(),
-    tenVanBan: String(parsed.tenVanBan || 'Tài liệu chưa rõ tên').trim(),
-    coQuanBanHanh: String(parsed.coQuanBanHanh || 'Chưa xác định').trim(),
+    soHieu: String(parsed.soHieu || fallbackCode).trim(),
+    tenVanBan: String(parsed.tenVanBan || fileName || 'Tài liệu nội bộ').trim(),
+    coQuanBanHanh: String(parsed.coQuanBanHanh || 'Tài liệu nội bộ / Tự soạn').trim(),
     ngayBanHanh: String(parsed.ngayBanHanh || '').trim(),
     ngayHieuLuc: String(parsed.ngayHieuLuc || '').trim(),
     trangThaiHieuLuc: normalizeStatus(parsed.trangThaiHieuLuc),
     ghiChuHieuLuc: String(parsed.ghiChuHieuLuc || '').trim(),
     chuyenDe: categoryId || 'noibo',
-    nguon: sourceUrl || 'Tài liệu nạp thủ công / nội bộ',
+    nguon: sourceUrl || (fileName ? `Tệp tải lên: ${fileName}` : 'Tài liệu nạp thủ công / nội bộ'),
+    tenFileGoc: fileName || '',
+    loaiTaiLieu: fileType || 'text',
     tomTat: String(parsed.tomTat || '').trim(),
     dieuKhoan: Array.isArray(parsed.dieuKhoan) ? parsed.dieuKhoan : [],
     updatedAt: new Date().toISOString(),

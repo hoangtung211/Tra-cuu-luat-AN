@@ -20,6 +20,7 @@ import {
   searchOfficialSourcesFree,
   triggerDailyUpdateOnDrive,
 } from './drive.js';
+import { parseUploadedFile } from './file-parser.js';
 import { normalizeLegalDocument, queryLegalAssistant } from './gemini.js';
 import {
   deleteDocument,
@@ -50,6 +51,7 @@ const state = {
   localOfficialSearchAvailable: false,
   appsScriptHasGeminiKey: false,
   lastRealtimeSyncAt: null,
+  pendingIngestFile: null, // { kind, fileType, fileName, mediaType?, mimeType?, base64?, text }
 };
 
 // DOM References
@@ -108,6 +110,10 @@ const dom = {
   ingestCategorySelect: document.getElementById('ingestCategorySelect'),
   ingestUrlInput: document.getElementById('ingestUrlInput'),
   ingestFileInput: document.getElementById('ingestFileInput'),
+  ingestDropzone: document.getElementById('ingestDropzone'),
+  ingestFilePill: document.getElementById('ingestFilePill'),
+  ingestFilePillText: document.getElementById('ingestFilePillText'),
+  clearIngestFileBtn: document.getElementById('clearIngestFileBtn'),
   ingestTextInput: document.getElementById('ingestTextInput'),
   normalizeSaveBtn: document.getElementById('normalizeSaveBtn'),
   ingestStatusBox: document.getElementById('ingestStatusBox'),
@@ -967,31 +973,63 @@ async function handleImportJsonFile(event) {
   }
 }
 
+function clearPendingIngestFile() {
+  state.pendingIngestFile = null;
+  dom.ingestFileInput.value = '';
+  if (dom.ingestFilePill) dom.ingestFilePill.classList.add('hidden');
+  if (dom.ingestFilePillText) dom.ingestFilePillText.textContent = '';
+}
+
+async function processSelectedIngestFile(file) {
+  if (!file) return;
+  dom.normalizeSaveBtn.disabled = true;
+  setStatusBox(dom.ingestStatusBox, `Đang đọc tệp "${file.name}"...`, 'info');
+  try {
+    const parsed = await parseUploadedFile(file, (msg) => {
+      setStatusBox(dom.ingestStatusBox, msg, 'info');
+    });
+    state.pendingIngestFile = parsed;
+    if (parsed.text) {
+      dom.ingestTextInput.value = parsed.text;
+    } else if (parsed.kind === 'multimodal') {
+      dom.ingestTextInput.value = '';
+    }
+
+    if (dom.ingestFilePill && dom.ingestFilePillText) {
+      dom.ingestFilePillText.textContent =
+        parsed.kind === 'multimodal'
+          ? `📄 ${parsed.fileName} (OCR trực tiếp bằng Gemini)`
+          : `📄 ${parsed.fileName} (${parsed.fileType.toUpperCase()})`;
+      dom.ingestFilePill.classList.remove('hidden');
+    }
+
+    setStatusBox(dom.ingestStatusBox, parsed.summary, 'success');
+  } catch (err) {
+    clearPendingIngestFile();
+    setStatusBox(dom.ingestStatusBox, `Không đọc được tệp: ${err.message}`, 'error');
+    showToast(err.message, 'error');
+  } finally {
+    dom.normalizeSaveBtn.disabled = false;
+  }
+}
+
 async function handleIngestFileSelect(event) {
   const file = event.target.files?.[0];
   if (!file) return;
-  try {
-    const content = await file.text();
-    dom.ingestTextInput.value = content;
-    setStatusBox(
-      dom.ingestStatusBox,
-      `Đã đọc nội dung từ tệp "${file.name}" (${content.length.toLocaleString('vi-VN')} ký tự).`,
-      'info'
-    );
-  } catch (err) {
-    setStatusBox(dom.ingestStatusBox, `Không đọc được tệp: ${err.message}`, 'error');
-  }
+  await processSelectedIngestFile(file);
 }
 
 async function handleNormalizeAndSave() {
   const rawText = dom.ingestTextInput.value.trim();
   const sourceUrl = dom.ingestUrlInput.value.trim();
   const categoryId = dom.ingestCategorySelect.value || 'noibo';
+  const pending = state.pendingIngestFile;
+  const hasMultimodal = Boolean(pending && pending.kind === 'multimodal' && pending.base64);
 
-  if (!rawText && !sourceUrl) {
+  if (!rawText && !sourceUrl && !hasMultimodal) {
     setStatusBox(
       dom.ingestStatusBox,
-      'Vui lòng dán nội dung văn bản, chọn tệp (.txt/.md/.json) hoặc nhập link nguồn.',
+      'Vui lòng chọn tệp (PDF, Word .docx, Excel .xlsx, ảnh chụp, TXT...), dán nội dung văn bản hoặc nhập link nguồn.',
       'error'
     );
     return;
@@ -1006,13 +1044,13 @@ async function handleNormalizeAndSave() {
   dom.normalizeSaveBtn.disabled = true;
   setStatusBox(
     dom.ingestStatusBox,
-    'Đang gọi Gemini API bóc tách cấu trúc Điều/Khoản (tuyệt đối không bịa nội dung)...',
+    'Đang gọi Gemini API bóc tách cấu trúc Điều/Mục/Bảng biểu (tuyệt đối không bịa nội dung)...',
     'info'
   );
 
   try {
     let effectiveText = rawText;
-    if (!effectiveText && sourceUrl && state.settings.groundingMode !== 'paid_grounding') {
+    if (!effectiveText && !hasMultimodal && sourceUrl && state.settings.groundingMode !== 'paid_grounding') {
       setStatusBox(dom.ingestStatusBox, 'Đang tải nội dung văn bản từ đường dẫn nguồn (miễn phí)...', 'info');
       effectiveText = await fetchUrlTextFree({
         targetUrl: sourceUrl,
@@ -1029,18 +1067,28 @@ async function handleNormalizeAndSave() {
     const normalizedDoc = await normalizeLegalDocument({
       rawText: effectiveText,
       sourceUrl,
+      fileName: pending?.fileName || '',
+      fileType: pending?.fileType || 'text',
+      multimodalPart: hasMultimodal
+        ? {
+            mediaType: pending.mediaType,
+            mimeType: pending.mimeType,
+            base64: pending.base64,
+          }
+        : null,
       categoryId,
       groundingMode: state.settings.groundingMode,
       apiKey: state.settings.geminiApiKey,
       appsScriptUrl: hasValidAppsScriptUrl() ? state.settings.appsScriptUrl.trim() : '',
       model: state.settings.geminiModel,
       useServerProxy: !state.settings.geminiApiKey && state.serverProxyAvailable,
+      onProgress: (msg) => setStatusBox(dom.ingestStatusBox, msg, 'info'),
     });
 
     state.database = upsertDocument(state.database, normalizedDoc);
     renderDatabaseTab();
 
-    let statusMessage = `Đã chuẩn hóa & lưu "${normalizedDoc.soHieu}" (${normalizedDoc.dieuKhoan.length} điều khoản) vào kho cục bộ.`;
+    let statusMessage = `Đã chuẩn hóa & lưu "${normalizedDoc.soHieu}" (${normalizedDoc.dieuKhoan.length} mục/điều khoản) vào kho cục bộ.`;
 
     if (hasValidAppsScriptUrl()) {
       try {
@@ -1054,7 +1102,7 @@ async function handleNormalizeAndSave() {
         state.lastRealtimeSyncAt = new Date();
         renderDatabaseTab();
         updateDriveSyncIndicators('connected');
-        statusMessage += ' Đã đồng bộ tức thì lên Google Drive!';
+        statusMessage += ' Đã đồng bộ tức thì lên Google Drive — AI đã sẵn sàng dùng tài liệu này để tư vấn!';
       } catch (driveErr) {
         statusMessage += ` (Lưu ý: chưa đẩy được lên Drive — ${driveErr.message})`;
       }
@@ -1062,12 +1110,12 @@ async function handleNormalizeAndSave() {
 
     dom.ingestTextInput.value = '';
     dom.ingestUrlInput.value = '';
-    dom.ingestFileInput.value = '';
+    clearPendingIngestFile();
     setStatusBox(dom.ingestStatusBox, statusMessage, 'success');
-    showToast('Đã chuẩn hóa và lưu văn bản vào kho.', 'success');
+    showToast('Đã chuẩn hóa và lưu tài liệu vào kho!', 'success');
   } catch (err) {
-    setStatusBox(dom.ingestStatusBox, `Lỗi chuẩn hóa văn bản: ${err.message}`, 'error');
-    showToast('Không chuẩn hóa được văn bản.', 'error');
+    setStatusBox(dom.ingestStatusBox, `Lỗi chuẩn hóa tài liệu: ${err.message}`, 'error');
+    showToast('Không chuẩn hóa được tài liệu.', 'error');
   } finally {
     dom.normalizeSaveBtn.disabled = false;
   }
@@ -1190,6 +1238,29 @@ function bindEvents() {
   });
   dom.importJsonInput.addEventListener('change', handleImportJsonFile);
   dom.ingestFileInput.addEventListener('change', handleIngestFileSelect);
+  if (dom.clearIngestFileBtn) {
+    dom.clearIngestFileBtn.addEventListener('click', () => {
+      clearPendingIngestFile();
+      setStatusBox(dom.ingestStatusBox, '');
+    });
+  }
+  if (dom.ingestDropzone) {
+    dom.ingestDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dom.ingestDropzone.classList.add('drag-over');
+    });
+    dom.ingestDropzone.addEventListener('dragleave', () => {
+      dom.ingestDropzone.classList.remove('drag-over');
+    });
+    dom.ingestDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dom.ingestDropzone.classList.remove('drag-over');
+      const droppedFile = e.dataTransfer?.files?.[0];
+      if (droppedFile) {
+        processSelectedIngestFile(droppedFile);
+      }
+    });
+  }
   dom.normalizeSaveBtn.addEventListener('click', handleNormalizeAndSave);
   dom.docFilterInput.addEventListener('input', renderStoredDocumentsList);
 

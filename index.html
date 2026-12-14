@@ -346,9 +346,11 @@
                 <div class="db-col">
                   <section class="card-block">
                     <div class="card-block-header">
-                      <h2>Nạp bổ sung tài liệu nội bộ / văn bản hợp nhất</h2>
+                      <h2>Nạp bổ sung tài liệu nội bộ / cẩm nang / văn bản hợp nhất</h2>
                       <p class="card-block-desc">
-                        Dán văn bản, nhập link hoặc tải tệp (.txt, .md, .json). Gemini API sẽ bóc tách theo từng Điều/Khoản đúng nguyên văn và tự động đẩy lên Google Drive cho cả Tổ cùng dùng.
+                        Hỗ trợ tải trực tiếp <strong>PDF</strong> (cả PDF chữ &amp; PDF scan), <strong>Word (.docx)</strong>,
+                        <strong>Excel (.xlsx, .xls, .csv)</strong>, <strong>ảnh chụp công văn (.jpg, .png)</strong> hoặc
+                        <code>.txt</code>, <code>.md</code>, <code>.json</code>. AI tự đọc, tách mục/điều khoản và lưu lên Google Drive để tư vấn ngay cho cả Tổ.
                       </p>
                     </div>
 
@@ -370,22 +372,40 @@
                     </div>
 
                     <div class="form-group">
-                      <label for="ingestFileInput">Hoặc tải tệp từ máy (.txt, .md, .json)</label>
-                      <input
-                        type="file"
-                        id="ingestFileInput"
-                        accept=".txt,.md,.json,text/plain,text/markdown,application/json"
-                        class="file-input-native"
-                      />
+                      <label for="ingestFileInput">Tải tệp tài liệu từ máy (PDF, Word, Excel, Ảnh, TXT...)</label>
+                      <label class="file-dropzone" id="ingestDropzone" for="ingestFileInput">
+                        <div class="dropzone-icon" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                            <line x1="12" y1="18" x2="12" y2="12" />
+                            <polyline points="9 15 12 12 15 15" />
+                          </svg>
+                        </div>
+                        <div class="dropzone-text">
+                          <strong>Bấm chọn tệp hoặc kéo-thả vào đây</strong>
+                          <span>PDF • Word (.docx) • Excel (.xlsx, .xls, .csv) • Ảnh chụp công văn • TXT/MD/JSON</span>
+                        </div>
+                        <input
+                          type="file"
+                          id="ingestFileInput"
+                          accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,image/*"
+                          hidden
+                        />
+                      </label>
+                      <div id="ingestFilePill" class="file-selected-pill hidden">
+                        <span id="ingestFilePillText"></span>
+                        <button id="clearIngestFileBtn" type="button" class="text-btn">Bỏ tệp</button>
+                      </div>
                     </div>
 
                     <div class="form-group">
-                      <label for="ingestTextInput">Dán nội dung văn bản cần chuẩn hóa</label>
+                      <label for="ingestTextInput">Nội dung văn bản trích xuất (hoặc dán trực tiếp)</label>
                       <textarea
                         id="ingestTextInput"
                         class="textarea-input"
                         rows="5"
-                        placeholder="Dán toàn văn hoặc trích đoạn văn bản QPPL / tài liệu nội bộ (kèm số hiệu, cơ quan ban hành, các Điều/Khoản)..."
+                        placeholder="Khi chọn file PDF/Word/Excel nội dung sẽ tự hiện vào đây để bạn kiểm tra nhanh, hoặc bạn có thể dán trực tiếp văn bản vào..."
                       ></textarea>
                     </div>
 

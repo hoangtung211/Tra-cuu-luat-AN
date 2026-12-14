@@ -113,6 +113,8 @@ export function sanitizeDocument(doc) {
     ghiChuHieuLuc: String(doc.ghiChuHieuLuc || '').trim(),
     chuyenDe: String(doc.chuyenDe || 'noibo').trim(),
     nguon: String(doc.nguon || '').trim(),
+    tenFileGoc: String(doc.tenFileGoc || '').trim(),
+    loaiTaiLieu: String(doc.loaiTaiLieu || '').trim(),
     tomTat: String(doc.tomTat || '').trim(),
     dieuKhoan,
     updatedAt: doc.updatedAt || new Date().toISOString(),
@@ -204,43 +206,80 @@ export function getDatabaseStats(db) {
   };
 }
 
+function stripVietnameseAccents(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
 export function searchLocalDocuments(db, query, categoryId) {
   const docs = db.documents || [];
   if (docs.length === 0) return [];
 
+  // Luôn giữ tài liệu nội bộ / cẩm nang trong phạm vi tìm kiếm để AI áp dụng xuyên suốt mọi chuyên đề
   const filteredByCategory =
     categoryId && categoryId !== 'all'
       ? docs.filter((d) => d.chuyenDe === categoryId || d.chuyenDe === 'noibo')
       : docs;
 
-  const tokens = String(query || '')
+  const rawTokens = String(query || '')
     .toLowerCase()
     .split(/[\s,.;:?!()/"'-]+/)
     .filter((t) => t.length >= 2);
 
-  if (tokens.length === 0) return filteredByCategory.slice(0, 5);
+  const normTokens = Array.from(new Set(rawTokens.map(stripVietnameseAccents).filter((t) => t.length >= 2)));
+
+  if (normTokens.length === 0) {
+    return filteredByCategory.slice(0, 6).map((doc) => ({
+      doc,
+      score: 1,
+      matchedArticles: (doc.dieuKhoan || []).slice(0, 5),
+    }));
+  }
+
+  // Tạo thêm cụm 2 từ liên tiếp (bigrams) giúp khớp chính xác thuật ngữ pháp lý/nghiệp vụ
+  const bigrams = [];
+  for (let i = 0; i < rawTokens.length - 1; i++) {
+    bigrams.push(stripVietnameseAccents(`${rawTokens[i]} ${rawTokens[i + 1]}`));
+  }
 
   const scored = filteredByCategory.map((doc) => {
-    const headerText = `${doc.soHieu} ${doc.tenVanBan} ${doc.tomTat} ${doc.ghiChuHieuLuc}`.toLowerCase();
+    const headerRaw = `${doc.soHieu} ${doc.tenVanBan} ${doc.tenFileGoc || ''} ${doc.tomTat} ${doc.ghiChuHieuLuc}`;
+    const headerNorm = stripVietnameseAccents(headerRaw);
     let score = 0;
-    for (const tk of tokens) {
-      if (headerText.includes(tk)) score += 3;
+    for (const tk of normTokens) {
+      if (headerNorm.includes(tk)) score += 3;
+    }
+    for (const bg of bigrams) {
+      if (headerNorm.includes(bg)) score += 5;
     }
 
     const matchedArticles = (doc.dieuKhoan || [])
       .map((art) => {
-        const text = `${art.soDieu} ${art.tieuDe} ${art.noiDung}`.toLowerCase();
+        const textNorm = stripVietnameseAccents(`${art.soDieu} ${art.tieuDe} ${art.noiDung}`);
         let artScore = 0;
-        for (const tk of tokens) {
-          if (text.includes(tk)) artScore += 2;
+        for (const tk of normTokens) {
+          if (textNorm.includes(tk)) artScore += 2;
+        }
+        for (const bg of bigrams) {
+          if (textNorm.includes(bg)) artScore += 4;
         }
         return { art, artScore };
       })
       .filter((x) => x.artScore > 0)
       .sort((a, b) => b.artScore - a.artScore)
-      .slice(0, 5);
+      .slice(0, 8);
 
     score += matchedArticles.reduce((acc, x) => acc + x.artScore, 0);
+
+    // Ưu tiên nhẹ cho tài liệu nội bộ / cẩm nang tự soạn khi có khớp từ khóa
+    if (score > 0 && doc.chuyenDe === 'noibo') {
+      score += 4;
+    }
+
     return {
       doc,
       score,
@@ -248,10 +287,21 @@ export function searchLocalDocuments(db, query, categoryId) {
     };
   });
 
-  return scored
+  const hits = scored
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
+    .slice(0, 8);
+
+  // Nếu người dùng đang chọn đúng chuyên đề Tài liệu nội bộ mà từ khóa hỏi chung chung -> vẫn đưa danh mục tài liệu nội bộ vào ngữ cảnh
+  if (hits.length === 0 && categoryId === 'noibo') {
+    return filteredByCategory.slice(0, 6).map((doc) => ({
+      doc,
+      score: 1,
+      matchedArticles: (doc.dieuKhoan || []).slice(0, 5),
+    }));
+  }
+
+  return hits;
 }
 
 export function loadHistory() {
