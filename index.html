@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F294A" />
+    <meta
+      name="description"
+      content="Webapp tra cứu văn bản quy phạm pháp luật Việt Nam & tư vấn tình huống nghiệp vụ Tổ An ninh Công an phường, đồng bộ Google Drive thời gian thực"
+    />
+    <link rel="manifest" href="./manifest.json" />
+    <title>Tra cứu Pháp luật — Tổ An ninh Công an phường</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- SIDEBAR DÀNH CHO PC (>= 960px) -->
+      <aside class="desktop-sidebar" aria-label="Thanh điều hướng máy tính">
+        <div class="sidebar-brand">
+          <div class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L4 5v6c0 5.25 3.4 10.05 8 11 4.6-.95 8-5.75 8-11V5l-8-3z" />
+              <path d="M12 7v6" />
+              <path d="M9 10h6" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>Tra cứu Pháp luật</h1>
+            <p class="brand-sub">Tổ An ninh • Công an phường</p>
+            <p class="brand-date-pill">Hiệu lực: <span id="sidebarTodayDate">Đang tải...</span></p>
+          </div>
+        </div>
+
+        <!-- Trạng thái đồng bộ Drive thời gian thực -->
+        <div class="sidebar-sync-card">
+          <div class="sync-indicator-row">
+            <span id="sidebarSyncDot" class="live-dot dot-idle" aria-hidden="true"></span>
+            <span id="sidebarSyncText" class="sync-indicator-text">Chưa kết nối Google Drive</span>
+          </div>
+          <div class="sidebar-sync-meta" id="sidebarSyncSub">
+            Kết nối Apps Script để đồng bộ chung cả Tổ
+          </div>
+        </div>
+
+        <!-- Menu chuyển Tab trên PC -->
+        <nav class="sidebar-nav" role="tablist" aria-label="Chuyển mục chính">
+          <button
+            id="sideNavLookupBtn"
+            class="side-nav-item active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="tabLookup"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <span>Tra cứu &amp; Tư vấn tình huống</span>
+          </button>
+          <button
+            id="sideNavDatabaseBtn"
+            class="side-nav-item"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="tabDatabase"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <ellipse cx="12" cy="5" rx="9" ry="3" />
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+            </svg>
+            <span>Kho dữ liệu &amp; Đồng bộ Drive</span>
+          </button>
+        </nav>
+
+        <!-- Hành động nhanh trên PC -->
+        <div class="sidebar-actions">
+          <button id="sidebarShareLinkBtn" class="btn btn-accent btn-sm btn-full" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+            <span>Sao chép link chia sẻ Tổ</span>
+          </button>
+          <button id="sidebarSettingsBtn" class="btn btn-outline btn-sm btn-full" type="button">
+            <span id="sidebarApiDot" class="inline-dot dot-warn" aria-hidden="true"></span>
+            <span>Cài đặt kết nối &amp; API</span>
+          </button>
+        </div>
+
+        <!-- Danh mục văn bản trọng tâm (nhìn nhanh trên PC) -->
+        <div class="sidebar-watchlist">
+          <div class="sidebar-section-title">Văn bản trọng tâm đang theo dõi</div>
+          <div id="sidebarWatchlistList" class="sidebar-watchlist-items"></div>
+        </div>
+      </aside>
+
+      <!-- KHỐI LÀM VIỆC BÊN PHẢI (PC) / TOÀN MÀN HÌNH (ĐIỆN THOẠI) -->
+      <div class="workspace-column">
+        <!-- HEADER DÀNH CHO ĐIỆN THOẠI (< 960px) -->
+        <header class="app-header">
+          <div class="header-brand">
+            <div class="brand-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L4 5v6c0 5.25 3.4 10.05 8 11 4.6-.95 8-5.75 8-11V5l-8-3z" />
+                <path d="M12 7v6" />
+                <path d="M9 10h6" />
+              </svg>
+            </div>
+            <div class="brand-text">
+              <h1>Tra cứu Pháp luật</h1>
+              <p class="brand-sub">
+                Tổ An ninh • <span id="headerTodayDate">Đang tải...</span> •
+                <span id="mobileSyncBadge">Chưa nối Drive</span>
+              </p>
+            </div>
+          </div>
+          <button
+            id="openSettingsBtn"
+            class="icon-btn header-settings-btn"
+            type="button"
+            aria-label="Cài đặt kết nối"
+            title="Cài đặt kết nối & Gemini API"
+          >
+            <span id="apiKeyStatusDot" class="status-dot dot-warn" aria-hidden="true"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              />
+            </svg>
+          </button>
+        </header>
+
+        <!-- MAIN CONTENT -->
+        <main class="app-main">
+          <!-- TAB 1: TRA CỨU LUẬT & TƯ VẤN TÌNH HUỐNG -->
+          <section id="tabLookup" class="tab-panel active" role="tabpanel" aria-labelledby="navLookupBtn">
+            <!-- Thanh lọc chuyên đề -->
+            <div class="category-bar-wrap">
+              <div id="categoryChipList" class="category-chips" role="tablist" aria-label="Chuyên đề pháp luật"></div>
+            </div>
+
+            <div class="workspace-inner">
+              <!-- Thanh điều khiển: Chế độ tư vấn + Đối chiếu nguồn web -->
+              <div class="controls-strip">
+                <!-- Chọn kiểu tư vấn -->
+                <div class="consult-mode-card">
+                  <div class="consult-mode-label">Chế độ hỗ trợ nghiệp vụ</div>
+                  <div class="segmented-control" role="radiogroup" aria-label="Chế độ tư vấn">
+                    <button
+                      type="button"
+                      id="modeScenarioBtn"
+                      class="seg-btn active"
+                      data-consult-mode="scenario"
+                      aria-checked="true"
+                      role="radio"
+                    >
+                      Tư vấn tình huống thực tế
+                    </button>
+                    <button
+                      type="button"
+                      id="modeQuickBtn"
+                      class="seg-btn"
+                      data-consult-mode="quick"
+                      aria-checked="false"
+                      role="radio"
+                    >
+                      Tra cứu điều luật nhanh
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Công tắc đối chiếu nguồn web thời gian thực -->
+                <div class="grounding-card">
+                  <div class="grounding-row">
+                    <div class="grounding-info">
+                      <div class="grounding-title-row">
+                        <span class="grounding-title">Đối chiếu nguồn web thời gian thực</span>
+                        <span id="groundingStatePill" class="pill-live">ĐANG BẬT</span>
+                      </div>
+                      <p class="grounding-desc">
+                        Bám sát văn bản hiện hành từ <code>vanban.chinhphu.vn</code>, <code>vbpl.vn</code>,
+                        <code>dulieuphapluat.vn</code>
+                        <span id="groundingModeNote">(Miễn phí Free Tier)</span>
+                      </p>
+                    </div>
+                    <label class="switch" aria-label="Bật tắt đối chiếu nguồn web thời gian thực">
+                      <input type="checkbox" id="groundingToggle" checked />
+                      <span class="switch-slider"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Nhắc kết nối nếu chưa có cả Apps Script Proxy lẫn Gemini API Key -->
+              <div id="apiKeyNoticeBanner" class="notice-banner hidden" role="status">
+                <div class="notice-banner-text">
+                  <strong>Chưa kết nối Gemini API hoặc Apps Script dùng chung</strong>
+                  <span>Nhập Gemini API Key (lưu cục bộ) hoặc dán Apps Script Web App URL ở Tab Kho dữ liệu để dùng chung khóa của Tổ.</span>
+                </div>
+                <button id="bannerOpenSettingsBtn" class="btn btn-sm btn-primary" type="button">Cấu hình</button>
+              </div>
+
+              <!-- Khu vực hiển thị kết quả tra cứu / tư vấn -->
+              <div id="lookupResultsContainer" class="results-container"></div>
+
+              <!-- Câu hỏi & Tình huống gợi ý sát nghiệp vụ -->
+              <section class="panel-section" id="sampleQuestionsSection">
+                <div class="section-header-row">
+                  <h2 class="section-title">Tình huống &amp; câu hỏi gợi ý sát nghiệp vụ Tổ An ninh</h2>
+                  <button id="clearHistoryBtn" class="text-btn hidden" type="button">Xóa lịch sử</button>
+                </div>
+                <div id="sampleQuestionsList" class="sample-questions-list"></div>
+              </section>
+
+              <!-- Danh mục theo dõi văn bản (hiển thị trên mobile; trên PC đã có ở sidebar) -->
+              <section class="panel-section mobile-only-watchlist">
+                <details class="watchlist-details" id="lookupWatchlistDetails">
+                  <summary class="watchlist-summary">
+                    <span>Danh mục văn bản trọng tâm đang theo dõi</span>
+                    <span class="watchlist-badge" id="watchlistCountBadge">7 văn bản</span>
+                  </summary>
+                  <div class="watchlist-note">
+                    Kho khởi tạo <strong>không tự sinh nội dung điều luật mẫu</strong>. Các văn bản dưới đây là danh mục theo dõi để hệ thống đối chiếu hiệu lực trực tiếp theo ngày thực tế.
+                  </div>
+                  <div id="lookupWatchlistList" class="watchlist-list"></div>
+                </details>
+              </section>
+            </div>
+          </section>
+
+          <!-- TAB 2: KHO DỮ LIỆU & ĐỒNG BỘ GOOGLE DRIVE -->
+          <section id="tabDatabase" class="tab-panel" role="tabpanel" aria-labelledby="navDatabaseBtn">
+            <div class="workspace-inner">
+              <!-- Thẻ thống kê -->
+              <div class="stats-grid">
+                <article class="stat-card">
+                  <span class="stat-label">Tổng số văn bản đã lưu</span>
+                  <strong class="stat-value" id="statTotalDocs">0</strong>
+                </article>
+                <article class="stat-card">
+                  <span class="stat-label">Tổng số điều khoản</span>
+                  <strong class="stat-value" id="statTotalArticles">0</strong>
+                </article>
+                <article class="stat-card stat-card-wide">
+                  <span class="stat-label">Đồng bộ / Cập nhật tự động gần nhất từ Google Drive</span>
+                  <strong class="stat-value stat-value-sm" id="statLastSync">Chưa đồng bộ</strong>
+                </article>
+              </div>
+
+              <!-- Lưới 2 cột trên PC / 1 cột trên điện thoại -->
+              <div class="db-columns-grid">
+                <!-- CỘT TRÁI: ĐỒNG BỘ DRIVE + CHIA SẺ LINK + NHẬT KÝ -->
+                <div class="db-col">
+                  <section class="card-block">
+                    <div class="card-block-header">
+                      <h2>Đồng bộ thời gian thực &amp; Cập nhật hằng ngày (Google Drive)</h2>
+                      <p class="card-block-desc">
+                        Lưu tập trung tại <code>law_database.json</code> trên Google Drive. Tự động đồng bộ mỗi 60 giây và ngay khi mở app cho mọi người có đường link chia sẻ.
+                      </p>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="appsScriptUrlInput">Apps Script Web App URL</label>
+                      <input
+                        type="url"
+                        id="appsScriptUrlInput"
+                        class="text-input"
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                        autocomplete="off"
+                      />
+                    </div>
+
+                    <div class="action-stack">
+                      <button id="pullDriveBtn" class="btn btn-primary btn-full" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        <span>Tải dữ liệu mới nhất từ Drive</span>
+                      </button>
+
+                      <button id="triggerDailyUpdateBtn" class="btn btn-accent btn-full" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="23 4 23 10 17 10" />
+                          <polyline points="1 20 1 14 7 14" />
+                          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                        </svg>
+                        <span>Kích hoạt quét cập nhật văn bản hôm nay ngay</span>
+                      </button>
+
+                      <button id="pushDriveBtn" class="btn btn-secondary btn-full" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <span>Đẩy dữ liệu lên Drive</span>
+                      </button>
+                    </div>
+
+                    <!-- Tạo link chia sẻ đồng bộ tức thì cho đồng đội -->
+                    <div class="share-box">
+                      <div class="share-box-title">Chia sẻ cho cán bộ trong Tổ (đồng bộ sẵn Drive)</div>
+                      <p class="share-box-desc">
+                        Bấm sao chép link dưới đây gửi vào nhóm: ai mở link trên PC hay điện thoại đều tự động kết nối cùng kho Drive và dùng chung Gemini API của Apps Script mà không cần cài đặt thêm.
+                      </p>
+                      <button id="copyShareLinkBtn" class="btn btn-outline btn-full" type="button">
+                        Sao chép đường link chia sẻ đồng bộ
+                      </button>
+                    </div>
+
+                    <div class="backup-row">
+                      <button id="exportJsonBtn" class="btn btn-outline" type="button">Xuất JSON sao lưu</button>
+                      <label class="btn btn-outline file-btn-label" for="importJsonInput">
+                        Nhập JSON
+                        <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+                      </label>
+                    </div>
+
+                    <div id="driveSyncStatus" class="sync-status-box hidden" role="status"></div>
+                  </section>
+
+                  <section class="card-block" id="autoUpdateLogsCard">
+                    <div class="card-block-header">
+                      <h2>Nhật ký tự động cập nhật hằng ngày</h2>
+                    </div>
+                    <div id="autoUpdateLogsList" class="logs-list"></div>
+                  </section>
+                </div>
+
+                <!-- CỘT PHẢI: NẠP TÀI LIỆU NỘI BỘ + KHO VĂN BẢN HIỆN CÓ -->
+                <div class="db-col">
+                  <section class="card-block">
+                    <div class="card-block-header">
+                      <h2>Nạp bổ sung tài liệu nội bộ / văn bản hợp nhất</h2>
+                      <p class="card-block-desc">
+                        Dán văn bản, nhập link hoặc tải tệp (.txt, .md, .json). Gemini API sẽ bóc tách theo từng Điều/Khoản đúng nguyên văn và tự động đẩy lên Google Drive cho cả Tổ cùng dùng.
+                      </p>
+                    </div>
+
+                    <div class="form-row-2">
+                      <div class="form-group">
+                        <label for="ingestCategorySelect">Chuyên đề phân loại</label>
+                        <select id="ingestCategorySelect" class="text-input"></select>
+                      </div>
+                      <div class="form-group">
+                        <label for="ingestUrlInput">Link nguồn tham khảo (tùy chọn)</label>
+                        <input
+                          type="url"
+                          id="ingestUrlInput"
+                          class="text-input"
+                          placeholder="https://vanban.chinhphu.vn/..."
+                          autocomplete="off"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="ingestFileInput">Hoặc tải tệp từ máy (.txt, .md, .json)</label>
+                      <input
+                        type="file"
+                        id="ingestFileInput"
+                        accept=".txt,.md,.json,text/plain,text/markdown,application/json"
+                        class="file-input-native"
+                      />
+                    </div>
+
+                    <div class="form-group">
+                      <label for="ingestTextInput">Dán nội dung văn bản cần chuẩn hóa</label>
+                      <textarea
+                        id="ingestTextInput"
+                        class="textarea-input"
+                        rows="5"
+                        placeholder="Dán toàn văn hoặc trích đoạn văn bản QPPL / tài liệu nội bộ (kèm số hiệu, cơ quan ban hành, các Điều/Khoản)..."
+                      ></textarea>
+                    </div>
+
+                    <button id="normalizeSaveBtn" class="btn btn-primary btn-full" type="button">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                      </svg>
+                      <span>Chuẩn hóa &amp; Lưu lên Drive</span>
+                    </button>
+                    <div id="ingestStatusBox" class="sync-status-box hidden" role="status"></div>
+                  </section>
+
+                  <section class="card-block">
+                    <div class="card-block-header">
+                      <h2>Kho văn bản hiện có</h2>
+                      <input
+                        type="search"
+                        id="docFilterInput"
+                        class="text-input"
+                        placeholder="Tìm nhanh theo số hiệu, tên văn bản hoặc nội dung điều khoản..."
+                      />
+                    </div>
+                    <div id="storedDocsList" class="stored-docs-list"></div>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- KHUNG NHẬP CÂU HỎI / TÌNH HUỐNG (Dính đáy vùng làm việc ở cả PC & Điện thoại) -->
+        <form id="queryForm" class="query-composer" autocomplete="off">
+          <textarea
+            id="queryInput"
+            class="query-textarea"
+            rows="1"
+            placeholder="Mô tả tình huống thực tế trên địa bàn hoặc nhập câu hỏi, số hiệu văn bản..."
+            aria-label="Nhập tình huống hoặc câu hỏi tra cứu pháp luật"
+          ></textarea>
+          <button id="submitQueryBtn" class="send-btn" type="submit" aria-label="Gửi câu hỏi tra cứu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+            <span class="send-btn-label">Gửi</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- BOTTOM NAVIGATION 2 TAB (CHỈ HIỆN TRÊN ĐIỆN THOẠI < 960px) -->
+      <nav class="bottom-nav" role="tablist" aria-label="Điều hướng chính">
+        <button
+          id="navLookupBtn"
+          class="nav-item active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="tabLookup"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <span>Tra cứu luật</span>
+        </button>
+        <button
+          id="navDatabaseBtn"
+          class="nav-item"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tabDatabase"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+          </svg>
+          <span>Kho dữ liệu</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- MODAL CÀI ĐẶT KẾT NỐI & GEMINI API -->
+    <div
+      id="settingsModal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settingsModalTitle"
+    >
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 id="settingsModalTitle">Cài đặt kết nối &amp; Gemini API</h2>
+          <button id="closeSettingsBtn" class="icon-btn modal-close-btn" type="button" aria-label="Đóng">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <p class="modal-helper">
+            Nếu đã kết nối <strong>Apps Script Web App URL</strong> (hoặc mở qua link chia sẻ của Tổ), bạn có thể <strong>để trống ô API Key</strong> để dùng chung khóa bảo mật lưu trên Apps Script. Nếu nhập khóa riêng bên dưới, khóa chỉ lưu cục bộ trên trình duyệt này.
+          </p>
+
+          <div class="form-group">
+            <label for="geminiApiKeyInput">Gemini API Key cá nhân (tùy chọn nếu đã nối Apps Script)</label>
+            <div class="input-with-action">
+              <input
+                type="password"
+                id="geminiApiKeyInput"
+                class="text-input"
+                placeholder="AQ.... hoặc AIza..."
+                autocomplete="off"
+              />
+              <button id="toggleApiKeyVisBtn" class="btn btn-sm btn-outline" type="button">Hiện</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="geminiModelSelect">Mô hình Gemini sử dụng</label>
+            <select id="geminiModelSelect" class="text-input"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="groundingModeSelect">Chế độ đối chiếu nguồn web</label>
+            <select id="groundingModeSelect" class="text-input"></select>
+          </div>
+
+          <div class="modal-actions">
+            <button id="saveSettingsBtn" class="btn btn-primary btn-full" type="button">Lưu cài đặt</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
