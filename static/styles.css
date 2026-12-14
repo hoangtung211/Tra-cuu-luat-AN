@@ -1,0 +1,125 @@
+:root {
+  --bg-cream: #faf6f0;
+  --bg-card: #ffffff;
+  --border-warm: #e9dfd0;
+  --text-espresso: #261c15;
+  --text-muted: #706053;
+  --gold-primary: #b57c29;
+  --gold-dark: #936119;
+  --gold-soft: #fdf4e3;
+  --fb-bg: #f0f2f5;
+  --fb-blue: #1877f2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--bg-cream);
+  color: var(--text-espresso);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+}
+
+.card-warm {
+  background: var(--bg-card);
+  border: 1px solid var(--border-warm);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(38, 28, 21, 0.03);
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #c28833 0%, #9f6a1c 100%);
+  color: #fff;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.btn-gold:hover {
+  box-shadow: 0 6px 16px rgba(159, 106, 28, 0.25);
+  transform: translateY(-1px);
+}
+.btn-gold:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.nav-item {
+  transition: all 0.15s ease;
+}
+.nav-item.active {
+  background: var(--gold-soft);
+  color: var(--gold-dark);
+  font-weight: 600;
+  border-color: #edd7b0;
+}
+
+/* Realistic Facebook Mobile Preview Card */
+.fb-phone-frame {
+  background: var(--fb-bg);
+  border: 1px solid #d8dce3;
+  border-radius: 22px;
+  padding: 12px;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.fb-post-card {
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.fb-caption-text {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #050505;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fb-media-grid-1 img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  display: block;
+}
+
+.fb-media-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.fb-media-grid-2 img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  display: block;
+}
+
+.fb-comment-bubble {
+  background: #f0f2f5;
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #050505;
+}
+
+.toast-enter {
+  animation: slideUpFade 0.22s ease-out;
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yến Sào FB Marketing Studio — Trợ lý Đăng bài & Giữ Page Nội bộ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="min-h-screen">
+  <div class="flex flex-col lg:flex-row min-h-screen">
+    <!-- Sidebar -->
+    <aside class="lg:w-64 w-full bg-white border-b lg:border-b-0 lg:border-r border-[#e9dfd0] flex flex-col shrink-0">
+      <div class="p-5 border-b border-[#f0e7d8]">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#c88d36] to-[#8f5c16] text-white flex items-center justify-center font-bold text-lg shadow-sm">
+              Y
+            </div>
+            <div>
+              <h1 class="font-bold text-[15px] leading-tight text-[#261c15]">Yến Sào Studio</h1>
+              <p class="text-xs text-[#706053]">Marketing Facebook Nội bộ</p>
+            </div>
+          </div>
+          <button id="btnNotifBell" title="Thông báo trên Web" class="relative p-2 rounded-xl border border-[#e9dfd0] bg-[#faf6f0] hover:bg-[#fdf4e3] text-sm">
+            🔔
+            <span id="badgeNotif" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+        </div>
+        <div id="runtimeBadges" class="mt-3 flex flex-wrap gap-1.5 text-[11px]"></div>
+      </div>
+
+      <nav class="p-3 flex lg:flex-col gap-1.5 overflow-x-auto">
+        <button data-tab="approval" class="nav-item active flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-[#4a3c31] whitespace-nowrap">
+          <span>✅ Hàng chờ duyệt</span>
+          <span id="badgePending" class="px-2 py-0.5 text-xs rounded-full bg-[#b57c29] text-white font-semibold">0</span>
+        </button>
+        <button data-tab="calendar" class="nav-item flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-[#4a3c31] whitespace-nowrap">
+          <span>📅 Lịch đăng bài</span>
+          <span id="badgeScheduled" class="px-2 py-0.5 text-xs rounded-full bg-[#f0e7d8] text-[#705536] font-semibold">0</span>
+        </button>
+        <button data-tab="media" class="nav-item flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-[#4a3c31] whitespace-nowrap">
+          <span>📸 Kho ảnh Media</span>
+          <span id="badgeMedia" class="px-2 py-0.5 text-xs rounded-full bg-[#f0e7d8] text-[#705536] font-semibold">0</span>
+        </button>
+        <button data-tab="brand" class="nav-item flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-[#4a3c31] whitespace-nowrap">
+          <span>🧠 Bộ não thương hiệu</span>
+        </button>
+        <button data-tab="insights" class="nav-item flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-transparent text-sm text-[#4a3c31] whitespace-nowrap">
+          <span>📊 Hiệu quả & Cài đặt</span>
+        </button>
+      </nav>
+
+      <div class="mt-auto p-4 border-t border-[#f0e7d8] space-y-2.5 hidden lg:block">
+        <div class="p-3 rounded-xl bg-[#faf6f0] border border-[#ebe1d1] text-xs text-[#665649] space-y-1">
+          <div class="font-semibold text-[#261c15]">🛡️ Chốt chặn an toàn</div>
+          <p>Hệ thống <b>chỉ tự động đăng</b> những bài đã được bạn bấm Duyệt và không dính từ cấm y tế.</p>
+        </div>
+        <button id="btnLogout" class="hidden w-full py-2 px-3 rounded-xl border border-[#e5d9c6] text-xs font-semibold text-[#706053] hover:bg-[#faf6f0]">
+          🚪 Đăng xuất phiên làm việc
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 p-4 lg:p-7 max-w-7xl w-full mx-auto">
+      <!-- TAB 1: APPROVAL QUEUE -->
+      <section id="tab-approval" class="tab-panel space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-[#261c15]">Hàng chờ duyệt bài</h2>
+            <p class="text-sm text-[#706053]">Tool đã soạn sẵn theo văn phong của bạn, lọc chính sách Yến sào và chọn giờ vàng. Chỉ cần xem trước &amp; bấm Duyệt.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnOpenSingleModal" class="px-4 py-2.5 rounded-xl border border-[#dcccb3] bg-white text-sm font-medium text-[#261c15] hover:bg-[#faf6f0]">
+              + Soạn 1 bài mới
+            </button>
+            <button id="btnWeeklyBatch" class="btn-gold px-4 py-2.5 rounded-xl text-sm font-semibold">
+              ✨ Tự soạn lịch 4 bài tuần tới
+            </button>
+          </div>
+        </div>
+
+        <div id="approvalList" class="space-y-6"></div>
+      </section>
+
+      <!-- TAB 2: CONTENT CALENDAR -->
+      <section id="tab-calendar" class="tab-panel hidden space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-[#261c15]">Lịch đăng bài tự động</h2>
+            <p class="text-sm text-[#706053]">Theo dõi bài sắp lên sóng, giờ đăng thực tế (đã cộng lệch tự nhiên) và lịch sử bài đã đăng.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="calendarFilters">
+            <button data-status="all" class="cal-filter px-3 py-1.5 rounded-lg text-xs font-medium bg-[#261c15] text-white">Tất cả</button>
+            <button data-status="scheduled" class="cal-filter px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-[#e5d9c6]">⏰ Đã lên lịch</button>
+            <button data-status="pending_approval" class="cal-filter px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-[#e5d9c6]">📝 Chờ duyệt</button>
+            <button data-status="published" class="cal-filter px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-[#e5d9c6]">✅ Đã đăng</button>
+            <button data-status="failed" class="cal-filter px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-[#e5d9c6]">⚠️ Lỗi</button>
+          </div>
+        </div>
+        <div id="calendarList" class="space-y-3"></div>
+      </section>
+
+      <!-- TAB 3: MEDIA HUB -->
+      <section id="tab-media" class="tab-panel hidden space-y-5">
+        <div>
+          <h2 class="text-xl font-bold text-[#261c15]">Kho ảnh Media Hub</h2>
+          <p class="text-sm text-[#706053]">Ưu tiên <b>ảnh tự chụp</b> của bạn. Hệ thống tự cắt chuẩn 4:5 (1080×1350px) đẹp trên điện thoại, chặn tải trùng và không lặp lại ảnh trong 45 ngày.</p>
+        </div>
+
+        <!-- Google Drive Sync Card (Free Storage) -->
+        <div class="card-warm p-5 bg-gradient-to-r from-[#fffdf9] to-[#fdf6ea]">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-semibold text-sm text-[#261c15]">☁️ Kéo ảnh trực tiếp từ Google Drive của bạn (Miễn phí)</h3>
+              <p class="text-xs text-[#706053]">Chụp ảnh bằng điện thoại bỏ vào thư mục Google Drive → bấm 1 nút để kéo ảnh mới về, tự cắt chuẩn 4:5 và chặn trùng.</p>
+            </div>
+            <button id="btnGoDriveSettings" type="button" class="text-xs font-semibold text-[#936119] hover:underline self-start md:self-center">⚙️ Cấu hình Google Drive</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div class="md:col-span-2">
+              <label class="block text-xs font-medium text-[#665649] mb-1">Link hoặc ID thư mục Google Drive (để trống nếu dùng thư mục mặc định đã lưu)</label>
+              <input id="driveSyncFolderInput" type="text" placeholder="https://drive.google.com/drive/folders/..." class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Loại ảnh trong thư mục</label>
+              <select id="driveSyncSourceType" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white">
+                <option value="original">📸 Ảnh tự chụp (Ưu tiên cao)</option>
+                <option value="web_sourced">🌐 Sưu tầm MXH / Google</option>
+              </select>
+            </div>
+            <div>
+              <button id="btnSyncGdrive" type="button" class="btn-gold w-full py-2.5 px-4 rounded-xl text-sm font-semibold">
+                ☁️ Đồng bộ từ Drive
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-warm p-5">
+          <h3 class="font-semibold text-sm mb-3">Hoặc tải ảnh trực tiếp từ máy tính / điện thoại</h3>
+          <form id="mediaUploadForm" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-medium text-[#665649] mb-1">Chọn ảnh (hỗ trợ chọn nhiều ảnh cùng lúc)</label>
+              <input id="mediaFilesInput" type="file" accept="image/*" multiple required class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2 bg-[#faf6f0]" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Nguồn ảnh</label>
+              <select id="mediaSourceType" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white">
+                <option value="original">📸 Ảnh tự chụp (Ưu tiên cao)</option>
+                <option value="web_sourced">🌐 Sưu tầm MXH / Google</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Gắn sản phẩm</label>
+              <select id="mediaProductCode" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white"></select>
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-medium text-[#665649] mb-1">Tag mô tả (cách nhau bằng dấu phẩy)</label>
+              <input id="mediaTagsInput" type="text" placeholder="VD: yen_baby, hu_70ml, soi_yen, dong_goi, feedback" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+            </div>
+            <div class="flex items-center gap-2 pb-2">
+              <input id="mediaWatermark" type="checkbox" class="rounded" checked />
+              <label for="mediaWatermark" class="text-xs text-[#4a3c31]">Đóng tên shop mờ góc phải (4:5)</label>
+            </div>
+            <div>
+              <button type="submit" id="btnUploadMedia" class="btn-gold w-full py-2.5 px-4 rounded-xl text-sm font-semibold">
+                ⬆️ Tải lên &amp; Xử lý 4:5
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="mediaGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+      </section>
+
+      <!-- TAB 4: BRAND BRAIN -->
+      <section id="tab-brand" class="tab-panel hidden space-y-6">
+        <div>
+          <h2 class="text-xl font-bold text-[#261c15]">Bộ não Thương hiệu &amp; Giọng văn thật</h2>
+          <p class="text-sm text-[#706053]">Dạy hệ thống nói đúng chất giọng của bạn (không bị cứng, không mùi AI) và quản lý danh mục Yến chưng / Yến baby + bộ lọc chính sách.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Brand Voice Form -->
+          <div class="card-warm p-5 space-y-3">
+            <h3 class="font-bold text-base">1. Hồ sơ Giọng văn (Brand Voice)</h3>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Tên thương hiệu</label>
+                <input id="bfBrandName" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Chính sách Emoji</label>
+                <select id="bfEmojiPolicy" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white">
+                  <option value="minimal">Ít &amp; tự nhiên (0-3 icon)</option>
+                  <option value="none">Không dùng emoji</option>
+                  <option value="moderate">Vừa phải (tối đa 6-8 icon)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Cách tự xưng</label>
+                <input id="bfSelfPronouns" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Cách gọi khách</label>
+                <input id="bfCustPronouns" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Khách hàng mục tiêu</label>
+              <textarea id="bfAudience" rows="2" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Mô tả phong cách viết của bạn</label>
+              <textarea id="bfVoiceDesc" rows="3" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Cụm từ hay dùng (mỗi cụm 1 dòng)</label>
+              <textarea id="bfPreferred" rows="2" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Cụm từ "mùi AI" bị cấm (mỗi cụm 1 dòng)</label>
+              <textarea id="bfBanned" rows="3" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#665649] mb-1">Mẫu Bình luận đầu tiên (First Comment mặc định)</label>
+              <textarea id="bfFirstComment" rows="2" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+            </div>
+            <button id="btnSaveBrand" class="btn-gold px-5 py-2.5 rounded-xl text-sm font-semibold">💾 Lưu Hồ sơ Giọng văn</button>
+          </div>
+
+          <!-- Voice Samples -->
+          <div class="card-warm p-5 flex flex-col gap-3">
+            <div>
+              <h3 class="font-bold text-base">2. Kho bài viết mẫu thật của bạn (Chống cứng &amp; chống AI)</h3>
+              <p class="text-xs text-[#706053]">Dán các bài Facebook cũ bạn tự viết hoặc tin nhắn tư vấn khách thật. AI sẽ đọc 3 bài sát nhất trước khi soạn bài mới.</p>
+            </div>
+            <form id="voiceSampleForm" class="space-y-2 p-3 rounded-xl bg-[#faf6f0] border border-[#ebe1d1]">
+              <div class="grid grid-cols-2 gap-2">
+                <input id="vsTitle" placeholder="Tiêu đề ngắn..." required class="text-sm border border-[#e2d6c3] rounded-lg p-2 bg-white" />
+                <select id="vsPillar" class="text-sm border border-[#e2d6c3] rounded-lg p-2 bg-white">
+                  <option value="kien_thuc">Kiến thức</option>
+                  <option value="hau_truong">Hậu trường</option>
+                  <option value="feedback">Feedback thật</option>
+                  <option value="tuong_tac">Tương tác</option>
+                  <option value="ban_hang">Bán hàng mềm</option>
+                </select>
+              </div>
+              <textarea id="vsContent" rows="3" required placeholder="Dán nguyên văn bài viết thật hoặc đoạn chat bạn hay tư vấn cho mẹ bỉm..." class="w-full text-sm border border-[#e2d6c3] rounded-lg p-2 bg-white"></textarea>
+              <button type="submit" class="px-4 py-1.5 rounded-lg bg-[#261c15] text-white text-xs font-semibold">+ Thêm vào Kho Văn phong</button>
+            </form>
+            <div id="voiceSamplesList" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Products & Policy Rules -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="card-warm p-5 space-y-3">
+            <h3 class="font-bold text-base">3. Danh mục Sản phẩm (Yến chưng &amp; Yến baby)</h3>
+            <div id="productsList" class="space-y-2.5"></div>
+          </div>
+
+          <div class="card-warm p-5 space-y-3">
+            <h3 class="font-bold text-base">4. Bộ lọc Chính sách Y tế &amp; Chống Flop</h3>
+            <div class="p-3 rounded-xl bg-[#faf6f0] border border-[#ebe1d1] space-y-2">
+              <div class="text-xs font-semibold text-[#261c15]">🧪 Kiểm tra nhanh 1 đoạn caption</div>
+              <textarea id="policyTestInput" rows="2" placeholder="Thử gõ: Yến baby trị biếng ăn, hết ốm vặt 100%, comment chấm ngay..." class="w-full text-xs border border-[#e2d6c3] rounded-lg p-2 bg-white"></textarea>
+              <button id="btnTestPolicy" class="px-3 py-1.5 rounded-lg bg-[#261c15] text-white text-xs font-semibold">Quét kiểm duyệt</button>
+              <div id="policyTestResult" class="text-xs"></div>
+            </div>
+            <div id="policyRulesList" class="space-y-2 max-h-[300px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: INSIGHTS & SETTINGS -->
+      <section id="tab-insights" class="tab-panel hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-[#261c15]">Hiệu quả Bài đăng &amp; Kết nối Meta Graph API</h2>
+            <p class="text-sm text-[#706053]">Đo lường bài thắng/bài flop để AI tự học, và cấu hình kết nối Facebook Page chính thức.</p>
+          </div>
+          <button id="btnSyncInsights" class="px-4 py-2 rounded-xl border border-[#dcccb3] bg-white text-sm font-medium hover:bg-[#faf6f0]">
+            🔄 Đồng bộ chỉ số Insights
+          </button>
+        </div>
+
+        <div id="insightsKpis" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Meta & Schedule Settings -->
+          <div class="card-warm p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">🔌 Cấu hình Facebook Page (Graph API chính thức)</h3>
+              <button id="btnTestMeta" class="px-3 py-1.5 rounded-lg border border-[#dcccb3] text-xs font-semibold hover:bg-[#faf6f0]">Kiểm tra kết nối</button>
+            </div>
+            <div id="metaTestResult" class="hidden text-xs p-3 rounded-xl"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Facebook Page ID</label>
+                <input id="setPageId" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Tên hiển thị Page</label>
+                <input id="setPageName" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-[#665649] mb-1">System User Page Access Token (mã hóa AES khi lưu)</label>
+                <input id="setPageToken" type="password" autocomplete="new-password" placeholder="Dán Token mới nếu muốn cập nhật (để trống nếu giữ nguyên)" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+                <div id="tokenMaskedHint" class="text-[11px] text-[#706053] mt-1"></div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Số bài / tuần</label>
+                <input id="setPostsPerWeek" type="number" min="1" max="14" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#665649] mb-1">Độ lệch giờ ngẫu nhiên (± phút)</label>
+                <input id="setJitter" type="number" min="0" max="30" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-[#665649] mb-1">Khung giờ vàng (cách nhau bằng dấu phẩy, VD: 11:30, 20:15)</label>
+                <input id="setTimeSlots" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-1">
+              <label class="flex items-center gap-2 text-sm">
+                <input id="setAutoComment" type="checkbox" />
+                <span>Tự động đăng <b>First Comment</b> sau bài chính 90–150 giây (giữ reach)</span>
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <input id="setDryRun" type="checkbox" />
+                <span><b>Chế độ Mô phỏng an toàn (Dry-Run)</b> — test duyệt &amp; lên lịch mà chưa đẩy lên Facebook thật</span>
+              </label>
+            </div>
+
+            <!-- Google Drive Free Storage Section -->
+            <div class="pt-4 border-t border-[#f0e7d8] space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-sm text-[#261c15]">☁️ Kho ảnh miễn phí bằng Google Drive</h4>
+                <button id="btnTestGdrive" type="button" class="px-3 py-1 rounded-lg border border-[#dcccb3] text-xs font-semibold hover:bg-[#faf6f0]">Kiểm tra Drive</button>
+              </div>
+              <div id="gdriveTestResult" class="hidden text-xs p-3 rounded-xl"></div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="md:col-span-2">
+                  <label class="block text-xs font-medium text-[#665649] mb-1">Link hoặc ID thư mục Google Drive mặc định</label>
+                  <input id="setGdriveFolder" placeholder="Dán nguyên link thư mục Drive: https://drive.google.com/drive/folders/..." class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-[#665649] mb-1">Google Drive API Key (khuyên dùng — cho thư mục chia sẻ link)</label>
+                  <input id="setGdriveApiKey" type="password" autocomplete="new-password" placeholder="Dán API Key mới (để trống nếu giữ nguyên)" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+                  <div id="gdriveKeyHint" class="text-[11px] text-[#706053] mt-0.5"></div>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-[#665649] mb-1">Service Account JSON (KHÔNG BẮT BUỘC — bỏ trống nếu đã dùng API Key)</label>
+                  <textarea id="setGdriveSaJson" rows="1" autocomplete="off" placeholder="Để trống nếu đã dùng Google Drive API Key bên trái" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+                  <div id="gdriveSaHint" class="text-[11px] text-[#706053] mt-0.5"></div>
+                </div>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-[#4a3c31]">
+                <input id="setGdriveAutoBackup" type="checkbox" />
+                <span>Tự động sao lưu ảnh tải lên từ Webapp ngược vào Google Drive (khi dùng Service Account)</span>
+              </label>
+            </div>
+
+            <!-- Free Gmail SMTP Email Notifications Section -->
+            <div class="pt-4 border-t border-[#f0e7d8] space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-sm text-[#261c15]">📧 Thông báo qua Email (Gmail SMTP miễn phí) &amp; Web</h4>
+                <button id="btnTestEmail" type="button" class="px-3 py-1 rounded-lg border border-[#dcccb3] text-xs font-semibold hover:bg-[#faf6f0]">Gửi Email thử</button>
+              </div>
+              <div id="emailTestResult" class="hidden text-xs p-3 rounded-xl"></div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-[#665649] mb-1">Gmail dùng để gửi (SMTP User)</label>
+                  <input id="setSmtpUser" type="email" placeholder="tenban@gmail.com" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-[#665649] mb-1">Mật khẩu ứng dụng Gmail (App Password 16 ký tự)</label>
+                  <input id="setSmtpPass" type="password" autocomplete="new-password" placeholder="Để trống nếu giữ nguyên" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+                  <div id="smtpPassHint" class="text-[11px] text-[#706053] mt-0.5"></div>
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-xs font-medium text-[#665649] mb-1">Email nhận thông báo nhắc duyệt &amp; báo đăng bài</label>
+                  <input id="setNotifyEmail" type="email" placeholder="tenban@gmail.com" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+                </div>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-[#4a3c31]">
+                <input id="setEmailEnabled" type="checkbox" />
+                <span>Gửi email tự động song song với Chuông thông báo trực tiếp trên Webapp</span>
+              </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button id="btnSaveSettings" type="button" class="btn-gold px-5 py-2.5 rounded-xl text-sm font-semibold">💾 Lưu toàn bộ Cài đặt</button>
+              <div id="settingsSaveStatus" class="hidden text-xs px-3 py-2 rounded-xl font-medium"></div>
+            </div>
+          </div>
+
+          <!-- Published Posts Performance & Job Logs -->
+          <div class="card-warm p-5 space-y-4">
+            <h3 class="font-bold text-base">🏆 Bài đã đăng &amp; Vòng lặp Tự học</h3>
+            <div id="insightsPostsList" class="space-y-3 max-h-[300px] overflow-y-auto pr-1"></div>
+
+            <div class="pt-3 border-t border-[#f0e7d8]">
+              <h4 class="font-semibold text-xs text-[#706053] uppercase tracking-wide mb-2">Nhật ký tác vụ đăng bài gần nhất</h4>
+              <div id="jobLogsList" class="space-y-1.5 max-h-[180px] overflow-y-auto text-xs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Generate 1 Post -->
+  <div id="singleDraftModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg">✨ Soạn 1 bài mới theo văn phong của bạn</h3>
+        <button id="btnCloseSingleModal" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button>
+      </div>
+      <form id="singleDraftForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-[#665649] mb-1">Trụ cột nội dung</label>
+          <select id="genPillar" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[#665649] mb-1">Sản phẩm trọng tâm</label>
+          <select id="genProduct" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5 bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[#665649] mb-1">Chủ đề riêng (để trống AI tự nghĩ góc hay)</label>
+          <input id="genTopic" placeholder="VD: Bé 15 tháng ăn yến baby vị không đường thế nào cho dễ ăn?" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[#665649] mb-1">Ghi chú thêm từ bạn (tùy chọn)</label>
+          <textarea id="genNotes" rows="2" placeholder="VD: Hôm nay nhà có mẻ chưng vị hạt chia đường phèn mới ra lò lúc 7h sáng" class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btnCancelSingleModal" class="px-4 py-2 rounded-xl border border-[#e2d6c3] text-sm">Đóng</button>
+          <button type="submit" id="btnSubmitSingleDraft" class="btn-gold px-5 py-2 rounded-xl text-sm font-semibold">Soạn bài &amp; Đưa vào Hàng chờ duyệt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Media Picker for Post -->
+  <div id="mediaPickerModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg">📸 Chọn ảnh đính kèm bài viết</h3>
+        <button id="btnCloseMediaPicker" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-[#706053]">Bấm để chọn / bỏ chọn tối đa 4 ảnh. Ưu tiên ảnh có nhãn <b>📸 Tự chụp</b> để giữ tương tác tự nhiên tốt nhất.</p>
+      <div id="mediaPickerGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-3 max-h-[380px] overflow-y-auto"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelMediaPicker" class="px-4 py-2 rounded-xl border border-[#e2d6c3] text-sm">Hủy</button>
+        <button id="btnConfirmMediaPicker" class="btn-gold px-5 py-2 rounded-xl text-sm font-semibold">Lưu ảnh cho bài này</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Web Notification Center -->
+  <div id="notifModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">🔔 Thông báo trên Web &amp; Lịch sử Email</h3>
+        <div class="flex items-center gap-2">
+          <button id="btnMarkAllRead" class="text-xs font-semibold text-[#936119] hover:underline">Đánh dấu đã đọc hết</button>
+          <button id="btnCloseNotifModal" class="text-gray-400 hover:text-gray-700 text-xl">&times;</button>
+        </div>
+      </div>
+      <div id="notifList" class="space-y-2 max-h-[420px] overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Cloud Login Overlay (shown automatically when ADMIN_PASSWORD is enabled) -->
+  <div id="loginOverlay" class="fixed inset-0 bg-[#faf6f0] hidden items-center justify-center z-50 p-4">
+    <div class="card-warm max-w-sm w-full p-7 space-y-5 shadow-lg">
+      <div class="text-center space-y-2">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-[#c88d36] to-[#8f5c16] text-white flex items-center justify-center font-bold text-xl shadow-sm">
+          Y
+        </div>
+        <h2 class="text-lg font-bold text-[#261c15]">Đăng nhập Yến Sào Studio</h2>
+        <p class="text-xs text-[#706053]">Công cụ nội bộ bảo mật — chỉ chủ Page hoặc quản trị viên được cấp quyền mới có thể duyệt &amp; đăng bài.</p>
+      </div>
+      <form id="loginForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-[#665649] mb-1">Tài khoản</label>
+          <input id="loginUsername" value="admin" required class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[#665649] mb-1">Mật khẩu</label>
+          <input id="loginPassword" type="password" required placeholder="Nhập mật khẩu quản trị..." class="w-full text-sm border border-[#e2d6c3] rounded-xl p-2.5" />
+        </div>
+        <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2"></div>
+        <button type="submit" id="btnLoginSubmit" class="btn-gold w-full py-2.5 rounded-xl text-sm font-semibold">
+          🔐 Đăng nhập
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
