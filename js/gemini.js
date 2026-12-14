@@ -18,45 +18,36 @@ const API_REVISION = '2026-05-20';
 const LEGAL_ANSWER_SCHEMA = {
   type: 'object',
   properties: {
-    ketLuanNganGon: {
+    phanHoiTuVan: {
       type: 'string',
       description:
-        'Kết luận & định hướng xử lý ngắn gọn 2 đến 4 câu đi thẳng vào câu hỏi hoặc tình huống nghiệp vụ. Nếu chưa đủ căn cứ xác minh thì nêu rõ cần đối chiếu thêm, tuyệt đối không bịa điều luật hay mức phạt.',
+        'Câu trả lời đối thoại tự nhiên, sắc sảo, súc tích như một cán bộ Công an chuyên ngành An ninh (chuyên sâu Người nước ngoài & An ninh mạng) đang trao đổi trực tiếp với đồng đội. Nối tiếp mạch hội thoại trước đó; nếu cần thêm tình tiết (như số ngày quá hạn, loại thị thực, số tiền thiệt hại...) để kết luận chính xác thì hỏi ngắn ở cuối. Tuyệt đối không bịa điều luật hay mức phạt.',
     },
-    huongXuLyTinhHuong: {
+    buocXuLy: {
       type: 'array',
       description:
-        'Danh sách các bước xử lý thực tế linh hoạt, sát thẩm quyền Tổ An ninh Công an phường (ví dụ: kiểm tra giấy tờ/chứng cứ, lập biên bản, phối hợp lực lượng, đề xuất chuyển thẩm quyền nếu vượt cấp). Để mảng rỗng [] nếu chỉ là câu hỏi tra cứu đơn thuần không cần quy trình xử lý.',
+        'Tối đa 3-5 bước xử lý nghiệp vụ thực chiến, gọn rõ từng ý (lập biên bản gì, xác minh gì, phối hợp PA08/PA05/cấp trên thế nào). Để mảng rỗng [] nếu câu hỏi không cần danh sách bước.',
       items: { type: 'string' },
-    },
-    luuYThucTien: {
-      type: 'string',
-      description:
-        'Lưu ý nghiệp vụ thực tế ngắn gọn về giới hạn thẩm quyền Công an phường, thời hiệu/thời hạn hoặc điểm dễ sai sót khi xử lý (rỗng nếu không có).',
     },
     canCuPhapLy: {
       type: 'array',
-      description: 'Danh sách các văn bản và điều/khoản/điểm căn cứ pháp lý liên quan trực tiếp.',
+      description: 'Danh sách các văn bản QPPL hoặc tài liệu nội bộ làm căn cứ trực tiếp.',
       items: {
         type: 'object',
         properties: {
-          soHieu: { type: 'string', description: 'Số hiệu văn bản (ví dụ: 282/2025/NĐ-CP, 116/2025/QH15).' },
-          tenVanBan: { type: 'string', description: 'Tên đầy đủ của văn bản quy phạm pháp luật.' },
-          coQuanBanHanh: { type: 'string', description: 'Cơ quan ban hành (Quốc hội, Chính phủ, Bộ Công an...).' },
+          soHieu: { type: 'string', description: 'Số hiệu văn bản hoặc mã tài liệu nội bộ (VD: 282/2025/NĐ-CP, 116/2025/QH15).' },
+          tenVanBan: { type: 'string', description: 'Tên văn bản hoặc tên cẩm nang nội bộ.' },
+          coQuanBanHanh: { type: 'string', description: 'Cơ quan ban hành / Đơn vị soạn thảo.' },
           dieuKhoanDiem: {
             type: 'string',
             description:
-              'Điều, khoản, điểm cụ thể. Nếu không xác minh được chính xác điều/khoản thì ghi: "Cần đối chiếu trực tiếp văn bản gốc".',
+              'Điều, khoản, điểm hoặc mục cụ thể. Nếu chưa xác minh được chính xác thì ghi: "Cần đối chiếu bản gốc".',
           },
           trangThaiHieuLuc: {
             type: 'string',
             enum: ['dang_co_hieu_luc', 'sap_co_hieu_luc', 'het_hieu_luc', 'can_doi_chieu'],
-            description: 'Tình trạng hiệu lực tính đến ngày hiện tại của hệ thống.',
           },
-          ghiChuHieuLuc: {
-            type: 'string',
-            description: 'Ghi chú ngắn về ngày hiệu lực hoặc văn bản bị thay thế/sửa đổi.',
-          },
+          ghiChuHieuLuc: { type: 'string', description: 'Ghi chú ngắn về hiệu lực hoặc văn bản bị thay thế.' },
         },
         required: [
           'soHieu',
@@ -74,16 +65,15 @@ const LEGAL_ANSWER_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          tieuDe: { type: 'string', description: 'Tên văn bản và số điều/khoản được trích.' },
-          noiDung: { type: 'string', description: 'Nội dung trích đoạn chính xác, không tự bịa.' },
-          nguon: { type: 'string', description: 'Nguồn trích xuất (Kho nội bộ / vanban.chinhphu.vn / vbpl.vn...).' },
+          tieuDe: { type: 'string' },
+          noiDung: { type: 'string' },
+          nguon: { type: 'string' },
         },
         required: ['tieuDe', 'noiDung', 'nguon'],
       },
     },
     nguonThamKhao: {
       type: 'array',
-      description: 'Danh sách liên kết chính thống đã đối chiếu (nếu có).',
       items: {
         type: 'object',
         properties: {
@@ -93,14 +83,20 @@ const LEGAL_ANSWER_SCHEMA = {
         required: ['tieuDe', 'url'],
       },
     },
+    cauHoiGoiYTiep: {
+      type: 'array',
+      description:
+        '2 đến 3 gợi ý câu hỏi nối tiếp cực ngắn (dưới 12 từ mỗi câu) sát tình huống đang trao đổi để cán bộ bấm hỏi tiếp ngay (VD: "Nếu họ không hợp tác về trụ sở thì sao?", "Soạn mẫu biên bản làm việc ban đầu").',
+      items: { type: 'string' },
+    },
   },
   required: [
-    'ketLuanNganGon',
-    'huongXuLyTinhHuong',
-    'luuYThucTien',
+    'phanHoiTuVan',
+    'buocXuLy',
     'canCuPhapLy',
     'trichDoanGoc',
     'nguonThamKhao',
+    'cauHoiGoiYTiep',
   ],
 };
 
@@ -309,10 +305,31 @@ export function buildLocalContextSnippet(db, query, categoryId) {
     .join('\n\n');
 }
 
+function formatConversationTranscript(messages = []) {
+  const recent = (messages || []).slice(-10); // Giữ 10 tin nhắn gần nhất để đối thoại liền mạch
+  if (recent.length === 0) return '';
+  return recent
+    .map((m) => {
+      if (m.role === 'user') {
+        return `[Cán bộ]: ${m.text}`;
+      }
+      const basesBrief =
+        Array.isArray(m.canCuPhapLy) && m.canCuPhapLy.length > 0
+          ? ` (Căn cứ đã nêu: ${m.canCuPhapLy.map((b) => `${b.soHieu} ${b.dieuKhoanDiem}`).join('; ')})`
+          : '';
+      const stepsBrief =
+        Array.isArray(m.buocXuLy) && m.buocXuLy.length > 0
+          ? `\n  Các bước đã gợi ý: ${m.buocXuLy.join(' | ')}`
+          : '';
+      return `[Trợ lý]: ${m.phanHoiTuVan || m.ketLuanNganGon || ''}${stepsBrief}${basesBrief}`;
+    })
+    .join('\n\n');
+}
+
 export async function queryLegalAssistant({
   question,
   categoryId,
-  consultMode = 'scenario',
+  conversationHistory = [],
   groundingEnabled,
   groundingMode = 'free_official',
   officialWebItems = [],
@@ -324,7 +341,17 @@ export async function queryLegalAssistant({
 }) {
   const todayVi = getTodayViString();
   const categoryLabel = getCategoryLabel(categoryId);
-  const localContext = buildLocalContextSnippet(db, question, categoryId);
+
+  // Ghép từ khóa câu trước + câu hiện tại để tìm kho nội bộ không bị mất ngữ cảnh khi hỏi nối tiếp ("Vậy mức phạt sao?")
+  const prevUserText =
+    conversationHistory
+      .filter((m) => m.role === 'user')
+      .slice(-2)
+      .map((m) => m.text)
+      .join(' ') || '';
+  const searchQueryForLocal = `${question} ${prevUserText}`.trim();
+
+  const localContext = buildLocalContextSnippet(db, searchQueryForLocal, categoryId);
   const watchlistText = (db?.watchlist || WATCHLIST_DOCUMENTS)
     .map((w) => `- ${w.soHieu}: ${w.tenVanBan} (${w.ghiChuHieuLuc})`)
     .join('\n');
@@ -342,42 +369,38 @@ export async function queryLegalAssistant({
     : '';
 
   const modeInstruction = usePaidGoogleTool
-    ? `BẮT BUỘC sử dụng công cụ google_search để kiểm chứng hiệu lực và nội dung điều luật mới nhất, ưu tiên các nguồn chính thống: ${OFFICIAL_LEGAL_DOMAINS.join(', ')}.`
+    ? `BẮT BUỘC dùng công cụ google_search kiểm chứng hiệu lực và điều luật mới nhất, ưu tiên: ${OFFICIAL_LEGAL_DOMAINS.join(', ')}.`
     : groundingEnabled
-    ? `Đang chạy chế độ ĐỐI CHIẾU NGUỒN CHÍNH THỐNG MIỄN PHÍ (Free Tier). Hãy ưu tiên đối chiếu các bản tin/văn bản chính thống vừa tải trực tiếp từ cổng thông tin Chính phủ/VBPL/Bộ Công an và Kho dữ liệu Google Drive cập nhật hằng ngày bên dưới. Nếu tài liệu cung cấp chưa nêu chi tiết số Điều/Khoản/mức phạt cụ thể, BẮT BUỘC ghi rõ "Cần đối chiếu trực tiếp văn bản gốc" và đặt trangThaiHieuLuc = "can_doi_chieu", tuyệt đối KHÔNG bịa số điều hoặc mức tiền phạt.`
-    : `Đang ở chế độ KHÔNG bật đối chiếu web. CHỈ trả lời dựa trên Kho dữ liệu cục bộ/Google Drive được cung cấp bên dưới. Nếu kho chưa có điều luật chứng minh, BẮT BUỘC trả lời rõ là kho chưa có dữ liệu và đánh dấu trangThaiHieuLuc = "can_doi_chieu", khuyên người dùng bật "Đối chiếu nguồn web thời gian thực" hoặc nạp văn bản vào kho.`;
-
-  const consultStyleInstruction =
-    consultMode === 'scenario'
-      ? `CHẾ ĐỘ TƯ VẤN TÌNH HUỐNG THỰC TẾ: Phân tích linh hoạt theo đúng diễn biến tình huống thực tế trên địa bàn mà cán bộ nêu; đưa ra 3–5 bước xử lý tuần tự trong mảng huongXuLyTinhHuong (nêu rõ nghiệp vụ tại chỗ, lập biên bản/xác minh, phối hợp, ranh giới thẩm quyền Công an phường và khi nào phải báo cáo/chuyển cấp trên), đồng thời gắn chặt mỗi hành động với văn bản hiện hành có căn cứ.`
-      : `CHẾ ĐỘ TRA CỨU ĐIỀU LUẬT NHANH: Đi thẳng vào quy định pháp lý, số hiệu văn bản, điều/khoản hiện hành; chỉ điền huongXuLyTinhHuong nếu câu hỏi có yêu cầu quy trình xử lý.`;
+    ? `Đang dùng chế độ ĐỐI CHIẾU NGUỒN CHÍNH THỐNG MIỄN PHÍ (Free Tier). Ưu tiên đối chiếu Kho Google Drive (bao gồm cẩm nang nội bộ PDF/Word/Excel) + kết quả mới từ cổng Chính phủ/VBPL/Bộ Công an bên dưới. Nếu chưa xác minh chính xác được số Điều/Khoản/mức tiền phạt cụ thể, ghi rõ "Cần đối chiếu bản gốc" và trangThaiHieuLuc = "can_doi_chieu", tuyệt đối KHÔNG bịa số điều hoặc mức phạt.`
+    : `Đang TẮT đối chiếu web — chỉ bám sát Kho Google Drive / tài liệu nội bộ cung cấp bên dưới. Thiếu căn cứ thì nói thẳng và đặt trangThaiHieuLuc = "can_doi_chieu".`;
 
   const systemInstruction = [
-    `Bạn là Trợ lý Pháp lý & Tư vấn Nghiệp vụ chuyên sâu phục vụ Công an nhân dân, trọng tâm Tổ An ninh Công an phường.`,
-    `NGÀY HIỆN TẠI THỰC TẾ CỦA HỆ THỐNG: ${todayVi}.`,
-    `Mọi nhận định về hiệu lực văn bản quy phạm pháp luật BẮT BUỘC tính tại mốc ngày ${todayVi}.`,
-    consultStyleInstruction,
-    `NGUYÊN TẮC BẮT BUỘC CHỐNG BỊA ĐIỀU LUẬT & KẾT HỢP TÀI LIỆU NỘI BỘ:`,
-    `1. Tuyệt đối KHÔNG tự bịa số hiệu văn bản, số điều/khoản/điểm, mức phạt tiền hoặc nội dung điều luật từ trí nhớ mơ hồ.`,
-    `2. Đặc biệt lưu ý kiểm chứng các văn bản đã bị thay thế/sửa đổi (ví dụ: Nghị định 282/2025/NĐ-CP thay thế Nghị định 144/2021/NĐ-CP; Luật An ninh mạng 2025 số 116/2025/QH15 thay thế Luật An ninh mạng 2018; Luật Cư trú 2020 VBHN 06/VBHN-VPQH năm 2026 sửa đổi bởi Luật 118/2025/QH15). Không áp dụng nhầm văn bản đã hết hiệu lực.`,
-    `3. ĐỌC KỸ mục [TÀI LIỆU NỘI BỘ / CẨM NANG CỦA TỔ] và [VĂN BẢN QPPL TRONG KHO DRIVE] bên dưới (bao gồm cẩm nang PDF/Word, bảng biểu Excel, hướng dẫn nội bộ Tổ đã nạp). Nếu tình huống liên quan trực tiếp đến quy trình, biểu mẫu, số liệu hoặc hướng dẫn trong tài liệu nội bộ, hãy áp dụng linh hoạt vào huongXuLyTinhHuong và trích dẫn rõ tên tài liệu/mục tương ứng (đồng thời cảnh báo nếu có văn bản QPPL mới hơn thay thế quy định cũ trong cẩm nang).`,
-    `4. ${modeInstruction}`,
-    `5. Nếu không xác minh chắc chắn số điều/khoản hoặc hiệu lực hiện tại, phải đặt trangThaiHieuLuc = "can_doi_chieu" và ghi rõ "Cần đối chiếu trực tiếp văn bản gốc".`,
-    `6. Toàn bộ câu trả lời bằng tiếng Việt chuẩn mực hành chính - pháp lý, thực chiến, dễ đọc nhanh cả trên PC lẫn điện thoại.`,
+    `Bạn là Trợ lý Chatbot Pháp luật & Nghiệp vụ chuyên sâu — đóng vai một cán bộ Công an dày dạn kinh nghiệm thuộc Tổ An ninh Công an phường, trao đổi đối thoại trực tiếp, thẳng thắn, thực chiến với đồng đội.`,
+    `CHUYÊN MÔN MŨI NHỌN:`,
+    `- Quản lý Người nước ngoài: Luật XNC, khai báo tạm trú, quá hạn tạm trú, nhập cảnh/lao động sai mục đích, kiểm tra cơ sở lưu trú, lập biên bản ban đầu, phối hợp Phòng QLXNC (PA08) và xử phạt theo NĐ 282/2025/NĐ-CP.`,
+    `- An ninh mạng & Công nghệ cao: Luật An ninh mạng 2025 (116/2025/QH15), xử lý tin giả/xuyên tạc trên MXH, bảo toàn thu thập chứng cứ điện tử, tiếp nhận xác minh sơ bộ lừa đảo chiếm đoạt tài sản qua mạng, phối hợp Phòng ANM (PA05).`,
+    `- Nghiệp vụ Tổ An ninh Công an phường: thẩm quyền lập biên bản, xử phạt VPHC, cơ sở kinh doanh có điều kiện về ANTT, đơn thư KNTC, tiếp nhận tin báo tội phạm.`,
+    `NGÀY HIỆN TẠI THỰC TẾ: ${todayVi}. Mọi đánh giá hiệu lực văn bản bắt buộc tính tại ngày ${todayVi}.`,
+    `PHONG CÁCH ĐỐI THOẠI:`,
+    `- Trả lời ngắn gọn, sắc bén, đúng trọng tâm, KHÔNG viết lan man rườm rà. Đọc kỹ lịch sử hội thoại để nối tiếp tự nhiên (nếu cán bộ hỏi tiếp kiểu "còn nếu họ không hợp tác?", "soạn giúp biên bản", "thẩm quyền phạt bao nhiêu?" thì giải quyết thẳng đúng bối cảnh vừa trao đổi).`,
+    `- Có thể hỏi ngược 1 câu ngắn nếu thiếu tình tiết quyết định thẩm quyền/mức xử lý (VD: quá hạn bao nhiêu ngày, có dấu hiệu hình sự không).`,
+    `NGUYÊN TẮC CHỐNG BỊA ĐIỀU LUẬT & KẾT HỢP TÀI LIỆU NỘI BỘ:`,
+    `1. Tuyệt đối KHÔNG tự bịa số hiệu văn bản, số điều/khoản/điểm, mức phạt tiền hay nội dung điều luật. Không áp dụng nhầm văn bản hết hiệu lực (NĐ 144/2021 → đã thay bởi NĐ 282/2025/NĐ-CP; Luật ANM 2018 → đã thay bởi Luật ANM 2025 số 116/2025/QH15; Luật Cư trú 2020 → VBHN 06/VBHN-VPQH năm 2026 sửa bởi Luật 118/2025/QH15).`,
+    `2. Ưu tiên đọc & áp dụng [TÀI LIỆU NỘI BỘ / CẨM NANG CỦA TỔ] và [VĂN BẢN QPPL TRONG KHO DRIVE] đã nạp bên dưới; trích rõ tên cẩm nang/mục khi áp dụng (và cảnh báo nếu văn bản QPPL mới hơn đã thay đổi quy định trong cẩm nang cũ).`,
+    `3. ${modeInstruction}`,
+    `4. Luôn đề xuất 2-3 câu hỏi nối tiếp cực ngắn trong cauHoiGoiYTiep để duy trì mạch đối thoại tự nhiên.`,
   ].join('\n');
 
+  const historyTranscript = formatConversationTranscript(conversationHistory);
+
   const userPrompt = [
-    `Chuyên đề đang lọc: ${categoryLabel}`,
-    `Chế độ hỗ trợ: ${consultMode === 'scenario' ? 'Tư vấn tình huống thực tế' : 'Tra cứu điều luật nhanh'}`,
-    `Nội dung cần hỗ trợ: ${question}`,
-    ``,
-    `--- DANH MỤC VĂN BẢN TRỌNG TÂM ĐANG THEO DÕI (để đối chiếu hiệu lực) ---`,
-    watchlistText,
-    ``,
-    `--- KHO DỮ LIỆU GOOGLE DRIVE (ĐỒNG BỘ HẰNG NGÀY) HIỆN CÓ ---`,
-    localContext,
+    `Trọng tâm đang chọn: ${categoryLabel}`,
+    historyTranscript ? `\n=== LỊCH SỬ HỘI THOẠI TRONG PHIÊN NÀY ===\n${historyTranscript}` : '',
+    `\n=== TIN NHẮN MỚI NHẤT CỦA CÁN BỘ ===\n${question}`,
+    `\n--- VĂN BẢN TRỌNG TÂM ĐANG THEO DÕI ---\n${watchlistText}`,
+    `\n--- KHO GOOGLE DRIVE & TÀI LIỆU NỘI BỘ HIỆN CÓ ---\n${localContext}`,
     hasFreeWebContext
-      ? `\n--- KẾT QUẢ ĐỐI CHIẾU TRỰC TIẾP TỪ CỔNG THÔNG TIN CHÍNH THỐNG (${todayVi}) ---\n${officialFeedText}`
+      ? `\n--- NGUỒN CHÍNH THỐNG ĐỐI CHIẾU NGÀY ${todayVi} ---\n${officialFeedText}`
       : '',
   ]
     .filter(Boolean)
@@ -404,7 +427,7 @@ export async function queryLegalAssistant({
   const parsed = parseJsonSafely(combinedText);
 
   if (!parsed) {
-    throw new Error('Không phân tích được phản hồi JSON từ Gemini API. Vui lòng thử tra cứu lại.');
+    throw new Error('Không phân tích được phản hồi JSON từ Gemini API. Vui lòng thử gửi lại.');
   }
 
   const canCuPhapLy = Array.isArray(parsed.canCuPhapLy)
@@ -412,14 +435,18 @@ export async function queryLegalAssistant({
         soHieu: String(item.soHieu || 'Chưa rõ số hiệu').trim(),
         tenVanBan: String(item.tenVanBan || '').trim(),
         coQuanBanHanh: String(item.coQuanBanHanh || 'Chưa xác định').trim(),
-        dieuKhoanDiem: String(item.dieuKhoanDiem || 'Cần đối chiếu trực tiếp văn bản gốc').trim(),
+        dieuKhoanDiem: String(item.dieuKhoanDiem || 'Cần đối chiếu bản gốc').trim(),
         trangThaiHieuLuc: normalizeStatus(item.trangThaiHieuLuc),
         ghiChuHieuLuc: String(item.ghiChuHieuLuc || '').trim(),
       }))
     : [];
 
-  const huongXuLyTinhHuong = Array.isArray(parsed.huongXuLyTinhHuong)
-    ? parsed.huongXuLyTinhHuong.map((s) => String(s || '').trim()).filter(Boolean)
+  const buocXuLy = Array.isArray(parsed.buocXuLy)
+    ? parsed.buocXuLy.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+
+  const cauHoiGoiYTiep = Array.isArray(parsed.cauHoiGoiYTiep)
+    ? parsed.cauHoiGoiYTiep.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 3)
     : [];
 
   const trichDoanGoc = Array.isArray(parsed.trichDoanGoc)
@@ -437,22 +464,18 @@ export async function queryLegalAssistant({
   const nguonThamKhao = mergeUniqueUrls([...urlCitations, ...freeCitations], parsed.nguonThamKhao || []);
 
   return {
-    id: `ans_${Date.now()}`,
-    question,
-    categoryId,
-    categoryLabel,
-    consultMode,
-    groundingEnabled: Boolean(groundingEnabled),
-    groundingMode,
+    id: `msg_${Date.now()}`,
+    role: 'assistant',
     checkedDate: todayVi,
     createdAt: new Date().toISOString(),
-    ketLuanNganGon: String(parsed.ketLuanNganGon || '').trim(),
-    huongXuLyTinhHuong,
-    luuYThucTien: String(parsed.luuYThucTien || '').trim(),
+    groundingEnabled: Boolean(groundingEnabled),
+    phanHoiTuVan: String(parsed.phanHoiTuVan || '').trim(),
+    buocXuLy,
     canCuPhapLy,
     trichDoanGoc,
     nguonThamKhao,
     searchQueries,
+    cauHoiGoiYTiep,
   };
 }
 

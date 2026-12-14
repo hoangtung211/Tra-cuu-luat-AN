@@ -1,12 +1,13 @@
-// Bộ điều khiển giao diện chính của Webapp Tra cứu Pháp luật Tổ An ninh Công an phường
-// Tối ưu cả PC (2 cột, sidebar) lẫn Điện thoại (Bottom Nav), đồng bộ Google Drive thời gian thực.
+// AN-NINH // OPS — Controller Chatbot đối thoại liên tục chuyên sâu Người nước ngoài & An ninh mạng
+// Hỗ trợ đa phiên hội thoại, đồng bộ Google Drive thời gian thực & nạp tài liệu đa định dạng.
 
 import {
   CATEGORIES,
+  CHAT_FOCUS_AREAS,
   GEMINI_MODELS,
   GROUNDING_MODES,
   MANDATORY_DISCLAIMER,
-  SAMPLE_QUESTIONS,
+  STARTER_PROMPTS,
   STATUS_META,
   WATCHLIST_DOCUMENTS,
   getCategoryLabel,
@@ -23,104 +24,118 @@ import {
 import { parseUploadedFile } from './file-parser.js';
 import { normalizeLegalDocument, queryLegalAssistant } from './gemini.js';
 import {
+  createChatSession,
   deleteDocument,
   exportDatabaseToJsonFile,
   getDatabaseStats,
+  loadChatSessions,
   loadDatabase,
-  loadHistory,
   loadSettings,
   sanitizeDatabase,
+  saveChatSessions,
   saveDatabase,
-  saveHistory,
   saveSettings,
   upsertDocument,
 } from './storage.js';
 
 const AUTO_SYNC_INTERVAL_MS = 60000;
 
+function initSessionsState() {
+  const existing = loadChatSessions();
+  if (existing.length > 0) {
+    return { sessions: existing, activeSessionId: existing[0].id };
+  }
+  const first = createChatSession('all');
+  return { sessions: [first], activeSessionId: first.id };
+}
+
+const initialChats = initSessionsState();
+
 const state = {
-  activeTab: 'lookup',
-  selectedCategory: 'all',
-  consultMode: 'scenario', // 'scenario' | 'quick'
+  activeTab: 'chat', // 'chat' | 'database'
+  selectedFocus: 'all',
   settings: loadSettings(),
   database: loadDatabase(),
-  history: loadHistory(),
-  isQuerying: false,
+  sessions: initialChats.sessions,
+  activeSessionId: initialChats.activeSessionId,
+  isSending: false,
   isSyncingDrive: false,
   serverProxyAvailable: false,
   localOfficialSearchAvailable: false,
-  appsScriptHasGeminiKey: false,
   lastRealtimeSyncAt: null,
-  pendingIngestFile: null, // { kind, fileType, fileName, mediaType?, mimeType?, base64?, text }
+  pendingIngestFile: null,
 };
 
-// DOM References
 const dom = {
-  headerTodayDate: document.getElementById('headerTodayDate'),
+  sidebar: document.getElementById('appSidebar'),
+  sidebarBackdrop: document.getElementById('sidebarBackdrop'),
+  openSidebarBtn: document.getElementById('openSidebarBtn'),
+  closeSidebarBtn: document.getElementById('closeSidebarBtn'),
+
   sidebarTodayDate: document.getElementById('sidebarTodayDate'),
+  welcomeTodayDate: document.getElementById('welcomeTodayDate'),
+  sidebarSyncLabel: document.getElementById('sidebarSyncLabel'),
   mobileSyncBadge: document.getElementById('mobileSyncBadge'),
-  sidebarSyncDot: document.getElementById('sidebarSyncDot'),
-  sidebarSyncText: document.getElementById('sidebarSyncText'),
-  sidebarSyncSub: document.getElementById('sidebarSyncSub'),
-  sidebarWatchlistList: document.getElementById('sidebarWatchlistList'),
+  sidebarDocCount: document.getElementById('sidebarDocCount'),
+
+  newChatBtn: document.getElementById('newChatBtn'),
+  sideNavChatBtn: document.getElementById('sideNavChatBtn'),
+  sideNavDatabaseBtn: document.getElementById('sideNavDatabaseBtn'),
+  navChatBtn: document.getElementById('navChatBtn'),
+  navDatabaseBtn: document.getElementById('navDatabaseBtn'),
+
+  sessionList: document.getElementById('sessionList'),
+  clearAllChatsBtn: document.getElementById('clearAllChatsBtn'),
   sidebarShareLinkBtn: document.getElementById('sidebarShareLinkBtn'),
   sidebarSettingsBtn: document.getElementById('sidebarSettingsBtn'),
   sidebarApiDot: document.getElementById('sidebarApiDot'),
-  sideNavLookupBtn: document.getElementById('sideNavLookupBtn'),
-  sideNavDatabaseBtn: document.getElementById('sideNavDatabaseBtn'),
 
+  focusPillsBar: document.getElementById('focusPillsBar'),
+  groundingToggle: document.getElementById('groundingToggle'),
+  groundingStateText: document.getElementById('groundingStateText'),
   openSettingsBtn: document.getElementById('openSettingsBtn'),
-  bannerOpenSettingsBtn: document.getElementById('bannerOpenSettingsBtn'),
   apiKeyStatusDot: document.getElementById('apiKeyStatusDot'),
   apiKeyNoticeBanner: document.getElementById('apiKeyNoticeBanner'),
-  appMain: document.querySelector('.app-main'),
+  bannerOpenSettingsBtn: document.getElementById('bannerOpenSettingsBtn'),
 
-  tabLookup: document.getElementById('tabLookup'),
+  tabChat: document.getElementById('tabChat'),
   tabDatabase: document.getElementById('tabDatabase'),
-  navLookupBtn: document.getElementById('navLookupBtn'),
-  navDatabaseBtn: document.getElementById('navDatabaseBtn'),
+  chatScrollArea: document.getElementById('chatScrollArea'),
+  chatWelcomeView: document.getElementById('chatWelcomeView'),
+  starterPromptsGrid: document.getElementById('starterPromptsGrid'),
+  chatMessagesList: document.getElementById('chatMessagesList'),
   queryForm: document.getElementById('queryForm'),
   queryInput: document.getElementById('queryInput'),
   submitQueryBtn: document.getElementById('submitQueryBtn'),
-
-  categoryChipList: document.getElementById('categoryChipList'),
-  modeScenarioBtn: document.getElementById('modeScenarioBtn'),
-  modeQuickBtn: document.getElementById('modeQuickBtn'),
-  groundingToggle: document.getElementById('groundingToggle'),
-  groundingStatePill: document.getElementById('groundingStatePill'),
-  groundingModeNote: document.getElementById('groundingModeNote'),
-  lookupResultsContainer: document.getElementById('lookupResultsContainer'),
-  sampleQuestionsList: document.getElementById('sampleQuestionsList'),
-  clearHistoryBtn: document.getElementById('clearHistoryBtn'),
-  watchlistCountBadge: document.getElementById('watchlistCountBadge'),
-  lookupWatchlistList: document.getElementById('lookupWatchlistList'),
+  composerContextStatus: document.getElementById('composerContextStatus'),
 
   statTotalDocs: document.getElementById('statTotalDocs'),
   statTotalArticles: document.getElementById('statTotalArticles'),
   statLastSync: document.getElementById('statLastSync'),
   appsScriptUrlInput: document.getElementById('appsScriptUrlInput'),
   pullDriveBtn: document.getElementById('pullDriveBtn'),
-  triggerDailyUpdateBtn: document.getElementById('triggerDailyUpdateBtn'),
   pushDriveBtn: document.getElementById('pushDriveBtn'),
+  triggerDailyUpdateBtn: document.getElementById('triggerDailyUpdateBtn'),
   copyShareLinkBtn: document.getElementById('copyShareLinkBtn'),
   exportJsonBtn: document.getElementById('exportJsonBtn'),
   importJsonInput: document.getElementById('importJsonInput'),
   driveSyncStatus: document.getElementById('driveSyncStatus'),
+  watchlistCountBadge: document.getElementById('watchlistCountBadge'),
+  lookupWatchlistList: document.getElementById('lookupWatchlistList'),
+  autoUpdateLogsList: document.getElementById('autoUpdateLogsList'),
 
   ingestCategorySelect: document.getElementById('ingestCategorySelect'),
   ingestUrlInput: document.getElementById('ingestUrlInput'),
-  ingestFileInput: document.getElementById('ingestFileInput'),
   ingestDropzone: document.getElementById('ingestDropzone'),
+  ingestFileInput: document.getElementById('ingestFileInput'),
   ingestFilePill: document.getElementById('ingestFilePill'),
   ingestFilePillText: document.getElementById('ingestFilePillText'),
   clearIngestFileBtn: document.getElementById('clearIngestFileBtn'),
   ingestTextInput: document.getElementById('ingestTextInput'),
   normalizeSaveBtn: document.getElementById('normalizeSaveBtn'),
   ingestStatusBox: document.getElementById('ingestStatusBox'),
-
   docFilterInput: document.getElementById('docFilterInput'),
   storedDocsList: document.getElementById('storedDocsList'),
-  autoUpdateLogsList: document.getElementById('autoUpdateLogsList'),
 
   settingsModal: document.getElementById('settingsModal'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
@@ -164,18 +179,16 @@ function showToast(message, type = 'info') {
   el.className = `toast ${type === 'error' ? 'toast-error' : type === 'success' ? 'toast-success' : ''}`;
   el.textContent = message;
   dom.toastContainer.appendChild(el);
-  setTimeout(() => {
-    el.remove();
-  }, 3800);
+  setTimeout(() => el.remove(), 3500);
 }
 
 function setStatusBox(el, message, type = 'info') {
   if (!message) {
-    el.className = 'sync-status-box hidden';
+    el.className = 'status-toast-inline hidden';
     el.textContent = '';
     return;
   }
-  el.className = `sync-status-box ${type}`;
+  el.className = `status-toast-inline ${type}`;
   el.textContent = message;
 }
 
@@ -193,59 +206,87 @@ function hasActiveGeminiAuth() {
   );
 }
 
+function getActiveSession() {
+  let found = state.sessions.find((s) => s.id === state.activeSessionId);
+  if (!found) {
+    found = createChatSession(state.selectedFocus);
+    state.sessions.unshift(found);
+    state.activeSessionId = found.id;
+    persistSessions();
+  }
+  return found;
+}
+
+function persistSessions() {
+  state.sessions = saveChatSessions(state.sessions);
+}
+
+function openMobileSidebar() {
+  dom.sidebar.classList.add('open');
+  dom.sidebarBackdrop.classList.remove('hidden');
+}
+
+function closeMobileSidebar() {
+  dom.sidebar.classList.remove('open');
+  dom.sidebarBackdrop.classList.add('hidden');
+}
+
 function updateApiKeyIndicators() {
   const ready = hasActiveGeminiAuth();
-  dom.apiKeyStatusDot.className = `status-dot ${ready ? 'dot-ok' : 'dot-warn'}`;
-  if (dom.sidebarApiDot) {
-    dom.sidebarApiDot.className = `inline-dot ${ready ? 'dot-ok' : 'dot-warn'}`;
-  }
+  dom.apiKeyStatusDot.className = `led-corner ${ready ? 'led-ok' : 'led-warn'}`;
+  dom.sidebarApiDot.className = `status-led ${ready ? 'led-ok' : 'led-warn'}`;
   dom.apiKeyNoticeBanner.classList.toggle('hidden', ready);
 }
 
-function updateDriveSyncIndicators(mode, detailText = '') {
-  const docCount = (state.database.documents || []).length;
+function updateDriveSyncIndicators(mode) {
+  const count = (state.database.documents || []).length;
+  dom.sidebarDocCount.textContent = String(count);
+
   if (mode === 'connected') {
-    const timeStr = formatTimeShortVi(state.lastRealtimeSyncAt || new Date());
-    dom.sidebarSyncDot.className = 'live-dot dot-ok';
-    dom.sidebarSyncText.textContent = `Đã đồng bộ Drive • ${timeStr}`;
-    dom.sidebarSyncSub.textContent = detailText || `${docCount} văn bản • Tự đồng bộ mỗi 60 giây`;
-    dom.mobileSyncBadge.textContent = `Drive ${timeStr}`;
+    const t = formatTimeShortVi(state.lastRealtimeSyncAt || new Date());
+    dom.sidebarSyncLabel.textContent = `SYNC ${t}`;
+    dom.sidebarSyncLabel.className = 'sync-tag sync-ok';
+    dom.mobileSyncBadge.textContent = `SYNC ${t}`;
+    dom.mobileSyncBadge.className = 'sync-tag sync-ok mono';
   } else if (mode === 'syncing') {
-    dom.sidebarSyncDot.className = 'live-dot dot-warn';
-    dom.sidebarSyncText.textContent = 'Đang đồng bộ Google Drive...';
-    dom.sidebarSyncSub.textContent = detailText || 'Đang kiểm tra dữ liệu mới nhất';
-    dom.mobileSyncBadge.textContent = 'Đang đồng bộ...';
+    dom.sidebarSyncLabel.textContent = 'SYNCING...';
+    dom.sidebarSyncLabel.className = 'sync-tag sync-busy';
+    dom.mobileSyncBadge.textContent = 'SYNCING';
+    dom.mobileSyncBadge.className = 'sync-tag sync-busy mono';
   } else if (mode === 'error') {
-    dom.sidebarSyncDot.className = 'live-dot dot-warn';
-    dom.sidebarSyncText.textContent = 'Chưa đồng bộ được Drive';
-    dom.sidebarSyncSub.textContent = detailText || 'Kiểm tra lại Apps Script Web App URL';
-    dom.mobileSyncBadge.textContent = 'Lỗi đồng bộ';
+    dom.sidebarSyncLabel.textContent = 'SYNC ERR';
+    dom.sidebarSyncLabel.className = 'sync-tag sync-busy';
+    dom.mobileSyncBadge.textContent = 'ERR';
+    dom.mobileSyncBadge.className = 'sync-tag sync-busy mono';
   } else {
-    dom.sidebarSyncDot.className = 'live-dot dot-idle';
-    dom.sidebarSyncText.textContent = 'Chưa kết nối Google Drive';
-    dom.sidebarSyncSub.textContent = 'Nhập Apps Script URL ở Tab Kho dữ liệu';
-    dom.mobileSyncBadge.textContent = 'Chưa nối Drive';
+    dom.sidebarSyncLabel.textContent = 'LOCAL';
+    dom.sidebarSyncLabel.className = 'sync-tag sync-idle';
+    dom.mobileSyncBadge.textContent = 'LOCAL';
+    dom.mobileSyncBadge.className = 'sync-tag sync-idle mono';
   }
+
+  dom.composerContextStatus.textContent = `${
+    state.settings.groundingEnabled ? 'WEB LIVE' : 'OFFLINE'
+  } • ${count} tài liệu Drive • ${getTodayViString()}`;
 }
 
-// Đọc ?drive=<encoded_apps_script_url> khi đồng đội mở link chia sẻ của Tổ
 function applySharedDriveUrlFromLocation() {
   try {
     const params = new URLSearchParams(window.location.search);
     const sharedDrive = params.get('drive');
     if (sharedDrive && /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(sharedDrive.trim())) {
       state.settings = saveSettings({ appsScriptUrl: sharedDrive.trim() });
-      showToast('Đã tự động kết nối kho Google Drive chung của Tổ An ninh.', 'success');
+      showToast('Đã tự động nối kho Google Drive chung của Tổ.', 'success');
     }
   } catch {
-    // Bỏ qua nếu trình duyệt không hỗ trợ URLSearchParams
+    // ignore
   }
 }
 
 function buildShareableLink() {
   const driveUrl = String(state.settings.appsScriptUrl || dom.appsScriptUrlInput.value || '').trim();
   if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(driveUrl)) {
-    throw new Error('Vui lòng nhập Apps Script Web App URL hợp lệ trước khi tạo link chia sẻ.');
+    throw new Error('Vui lòng nhập Apps Script Web App URL ở Tab Kho dữ liệu trước.');
   }
   state.settings = saveSettings({ appsScriptUrl: driveUrl });
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
@@ -258,19 +299,12 @@ async function handleCopyShareLink() {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(shareUrl);
     } else {
-      window.prompt('Sao chép đường link chia sẻ đồng bộ cho Tổ An ninh:', shareUrl);
+      window.prompt('Sao chép link chia sẻ Tổ An ninh:', shareUrl);
     }
-    showToast('Đã sao chép đường link chia sẻ đồng bộ Drive cho Tổ!', 'success');
-    setStatusBox(
-      dom.driveSyncStatus,
-      `Đã sao chép link chia sẻ: ${shareUrl.slice(0, 90)}... (Gửi link này vào nhóm — mọi người mở lên là tự đồng bộ Drive ngay!)`,
-      'success'
-    );
+    showToast('Đã sao chép đường link dùng chung cho Tổ!', 'success');
   } catch (err) {
     showToast(err.message, 'error');
-    if (state.activeTab !== 'database') {
-      switchTab('database');
-    }
+    switchTab('database');
   }
 }
 
@@ -289,13 +323,10 @@ async function detectServerProxy() {
   updateApiKeyIndicators();
 }
 
-// Đồng bộ tự động thời gian thực với Google Drive
 async function syncWithDriveSilently({ forceFullPull = false, showNotifyOnChange = false } = {}) {
   if (!hasValidAppsScriptUrl() || state.isSyncingDrive) return;
   state.isSyncingDrive = true;
-  if (!state.lastRealtimeSyncAt) {
-    updateDriveSyncIndicators('syncing');
-  }
+  if (!state.lastRealtimeSyncAt) updateDriveSyncIndicators('syncing');
 
   try {
     const driveUrl = state.settings.appsScriptUrl.trim();
@@ -303,7 +334,6 @@ async function syncWithDriveSilently({ forceFullPull = false, showNotifyOnChange
 
     if (!shouldPull) {
       const ping = await pingDriveDatabase(driveUrl);
-      state.appsScriptHasGeminiKey = ping.hasServerGeminiKey;
       const localStamp = state.database.lastUpdated || '';
       const remoteStamp = ping.lastUpdated || '';
       if (
@@ -315,25 +345,20 @@ async function syncWithDriveSilently({ forceFullPull = false, showNotifyOnChange
     }
 
     if (shouldPull) {
-      const { database, hasServerGeminiKey } = await fetchDatabaseFromDrive(driveUrl);
-      state.appsScriptHasGeminiKey = hasServerGeminiKey;
+      const { database } = await fetchDatabaseFromDrive(driveUrl);
       const prevStamp = state.database.lastUpdated;
       state.database = saveDatabase(database);
       renderDatabaseTab();
-      renderWatchlist();
       if (showNotifyOnChange && prevStamp && prevStamp !== state.database.lastUpdated) {
-        showToast(
-          `Đã tự động đồng bộ dữ liệu mới nhất từ Google Drive (${state.database.documents.length} văn bản).`,
-          'success'
-        );
+        showToast(`Đã đồng bộ dữ liệu mới từ Drive (${state.database.documents.length} văn bản).`, 'success');
       }
     }
 
     state.lastRealtimeSyncAt = new Date();
     updateApiKeyIndicators();
     updateDriveSyncIndicators('connected');
-  } catch (err) {
-    updateDriveSyncIndicators('error', err.message);
+  } catch {
+    updateDriveSyncIndicators('error');
   } finally {
     state.isSyncingDrive = false;
   }
@@ -361,359 +386,390 @@ function startRealtimeDriveSyncLoop() {
 
 function switchTab(tabName) {
   state.activeTab = tabName;
-  const isLookup = tabName === 'lookup';
-  dom.tabLookup.classList.toggle('active', isLookup);
-  dom.tabDatabase.classList.toggle('active', !isLookup);
+  const isChat = tabName === 'chat';
+  dom.tabChat.classList.toggle('active', isChat);
+  dom.tabDatabase.classList.toggle('active', !isChat);
+  dom.focusPillsBar.classList.toggle('hidden', !isChat);
 
-  dom.navLookupBtn.classList.toggle('active', isLookup);
-  dom.navDatabaseBtn.classList.toggle('active', !isLookup);
-  dom.navLookupBtn.setAttribute('aria-selected', String(isLookup));
-  dom.navDatabaseBtn.setAttribute('aria-selected', String(!isLookup));
+  dom.sideNavChatBtn.classList.toggle('active', isChat);
+  dom.sideNavDatabaseBtn.classList.toggle('active', !isChat);
+  dom.sideNavChatBtn.setAttribute('aria-selected', String(isChat));
+  dom.sideNavDatabaseBtn.setAttribute('aria-selected', String(!isChat));
+  dom.navChatBtn.classList.toggle('active', isChat);
+  dom.navDatabaseBtn.classList.toggle('active', !isChat);
+  dom.navChatBtn.setAttribute('aria-selected', String(isChat));
+  dom.navDatabaseBtn.setAttribute('aria-selected', String(!isChat));
 
-  if (dom.sideNavLookupBtn && dom.sideNavDatabaseBtn) {
-    dom.sideNavLookupBtn.classList.toggle('active', isLookup);
-    dom.sideNavDatabaseBtn.classList.toggle('active', !isLookup);
-    dom.sideNavLookupBtn.setAttribute('aria-selected', String(isLookup));
-    dom.sideNavDatabaseBtn.setAttribute('aria-selected', String(!isLookup));
-  }
-
-  dom.queryForm.classList.toggle('hidden', !isLookup);
-  dom.appMain.classList.toggle('db-tab-active', !isLookup);
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (!isChat) renderDatabaseTab();
+  closeMobileSidebar();
 }
 
-function setConsultMode(mode) {
-  state.consultMode = mode === 'quick' ? 'quick' : 'scenario';
-  const isScenario = state.consultMode === 'scenario';
-  dom.modeScenarioBtn.classList.toggle('active', isScenario);
-  dom.modeQuickBtn.classList.toggle('active', !isScenario);
-  dom.modeScenarioBtn.setAttribute('aria-checked', String(isScenario));
-  dom.modeQuickBtn.setAttribute('aria-checked', String(!isScenario));
-  dom.queryInput.placeholder = isScenario
-    ? 'Mô tả tình huống thực tế trên địa bàn để được tư vấn hướng xử lý bám sát văn bản hiện hành...'
-    : 'Nhập số hiệu văn bản, hành vi vi phạm hoặc điều luật cần tra cứu nhanh...';
-}
-
-function renderCategories() {
-  dom.categoryChipList.innerHTML = CATEGORIES.map((cat) => {
-    const active = cat.id === state.selectedCategory;
+function renderFocusPills() {
+  dom.focusPillsBar.innerHTML = CHAT_FOCUS_AREAS.map((area) => {
+    const active = area.id === state.selectedFocus;
     return `<button
       type="button"
-      class="category-chip ${active ? 'active' : ''}"
-      data-category="${escapeHtml(cat.id)}"
+      class="focus-pill ${active ? 'active' : ''}"
+      data-focus="${escapeHtml(area.id)}"
       role="tab"
       aria-selected="${active}"
-    >${escapeHtml(cat.label)}</button>`;
+    >${escapeHtml(area.label)}</button>`;
   }).join('');
 
-  dom.categoryChipList.querySelectorAll('.category-chip').forEach((btn) => {
+  dom.focusPillsBar.querySelectorAll('.focus-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.selectedCategory = btn.dataset.category;
-      renderCategories();
-      renderSampleQuestions();
-      renderWatchlist();
+      state.selectedFocus = btn.dataset.focus;
+      renderFocusPills();
+      renderStarterPrompts();
     });
   });
 }
 
 function renderGroundingState() {
   const on = Boolean(state.settings.groundingEnabled);
-  const isPaid = state.settings.groundingMode === 'paid_grounding';
   dom.groundingToggle.checked = on;
-  dom.groundingStatePill.textContent = on ? 'ĐANG BẬT' : 'ĐÃ TẮT';
-  dom.groundingStatePill.className = `pill-live ${on ? '' : 'pill-off'}`;
-  if (dom.groundingModeNote) {
-    dom.groundingModeNote.textContent = isPaid
-      ? '(Google Search Grounding — Paid Tier)'
-      : '(Miễn phí Free Tier)';
-  }
+  dom.groundingStateText.textContent = on ? 'WEB LIVE' : 'LOCAL';
+  dom.groundingStateText.classList.toggle('off', !on);
+  updateDriveSyncIndicators(state.lastRealtimeSyncAt ? 'connected' : 'idle');
 }
 
-function renderSampleQuestions() {
+function renderStarterPrompts() {
   const filtered =
-    state.selectedCategory === 'all'
-      ? SAMPLE_QUESTIONS.slice(0, 6)
-      : SAMPLE_QUESTIONS.filter((q) => q.category === state.selectedCategory);
+    state.selectedFocus === 'all'
+      ? STARTER_PROMPTS
+      : STARTER_PROMPTS.filter((p) => p.focus === state.selectedFocus);
+  const items = filtered.length > 0 ? filtered : STARTER_PROMPTS;
 
-  const list = filtered.length > 0 ? filtered : SAMPLE_QUESTIONS.slice(0, 4);
-
-  dom.sampleQuestionsList.innerHTML = list
+  dom.starterPromptsGrid.innerHTML = items
     .map(
-      (q) => `
-      <button
-        type="button"
-        class="sample-q-btn"
-        data-question="${escapeHtml(q.text)}"
-        data-kind="${escapeHtml(q.kind || 'scenario')}"
-      >
-        <div class="sample-q-meta">
-          <span class="sample-q-tag">${escapeHtml(getCategoryLabel(q.category))}</span>
-          <span class="sample-q-tag ${q.kind === 'scenario' ? 'sample-q-tag-scenario' : ''}">
-            ${q.kind === 'scenario' ? 'Tình huống thực tế' : 'Tra cứu nhanh'}
-          </span>
-        </div>
-        <span>${escapeHtml(q.text)}</span>
+      (p) => `
+      <button type="button" class="starter-card" data-prompt="${escapeHtml(p.text)}" data-focus="${escapeHtml(p.focus)}">
+        <span class="starter-tag mono">${escapeHtml(p.tag)}</span>
+        <span>${escapeHtml(p.text)}</span>
       </button>`
     )
     .join('');
 
-  dom.sampleQuestionsList.querySelectorAll('.sample-q-btn').forEach((btn) => {
+  dom.starterPromptsGrid.querySelectorAll('.starter-card').forEach((btn) => {
     btn.addEventListener('click', () => {
-      setConsultMode(btn.dataset.kind === 'quick' ? 'quick' : 'scenario');
-      dom.queryInput.value = btn.dataset.question;
-      autoResizeTextarea();
-      handleLegalQuery(btn.dataset.question);
+      if (btn.dataset.focus) {
+        state.selectedFocus = btn.dataset.focus;
+        renderFocusPills();
+      }
+      sendChatMessage(btn.dataset.prompt);
     });
   });
 }
 
-function renderWatchlist() {
-  const allWatchlist = state.database?.watchlist?.length ? state.database.watchlist : WATCHLIST_DOCUMENTS;
-  const items =
-    state.selectedCategory === 'all'
-      ? allWatchlist
-      : allWatchlist.filter((w) => w.chuyenDe === state.selectedCategory);
+function renderSessionList() {
+  const nonEmptyCount = state.sessions.filter((s) => s.messages.length > 0).length;
+  dom.clearAllChatsBtn.classList.toggle('hidden', nonEmptyCount === 0);
 
-  const displayItems = items.length > 0 ? items : allWatchlist;
-  dom.watchlistCountBadge.textContent = `${displayItems.length} văn bản`;
-
-  dom.lookupWatchlistList.innerHTML = displayItems
-    .map(
-      (w) => `
-      <div class="watchlist-item">
-        <div class="watchlist-item-top">
-          <span class="watchlist-code">${escapeHtml(w.soHieu)}</span>
-          <span class="sample-q-tag">${escapeHtml(getCategoryLabel(w.chuyenDe))}</span>
-        </div>
-        <div class="watchlist-name">${escapeHtml(w.tenVanBan)}</div>
-        <div class="watchlist-meta">${escapeHtml(w.coQuanBanHanh)} • ${escapeHtml(w.ghiChuHieuLuc)}</div>
-      </div>`
-    )
-    .join('');
-
-  if (dom.sidebarWatchlistList) {
-    dom.sidebarWatchlistList.innerHTML = allWatchlist
-      .slice(0, 6)
-      .map(
-        (w) => `
-        <div class="sidebar-watch-chip">
-          <strong>${escapeHtml(w.soHieu)}</strong>
-          <span>${escapeHtml(w.tenVanBan.slice(0, 72))}${w.tenVanBan.length > 72 ? '...' : ''}</span>
-        </div>`
-      )
-      .join('');
-  }
-}
-
-function renderResultsHistory() {
-  dom.clearHistoryBtn.classList.toggle('hidden', state.history.length === 0);
-
-  if (state.history.length === 0) {
-    dom.lookupResultsContainer.innerHTML = '';
+  if (state.sessions.length === 0) {
+    dom.sessionList.innerHTML = '<div class="session-empty">Chưa có phiên hội thoại nào.</div>';
     return;
   }
 
-  dom.lookupResultsContainer.innerHTML = state.history.map(renderAnswerCardHtml).join('');
+  dom.sessionList.innerHTML = state.sessions
+    .map((s) => {
+      const active = s.id === state.activeSessionId;
+      return `
+        <div class="session-item ${active ? 'active' : ''}" data-session-id="${escapeHtml(s.id)}">
+          <span class="session-title">${escapeHtml(s.title)}</span>
+          <button type="button" class="session-del" data-del-id="${escapeHtml(s.id)}" title="Xóa phiên" aria-label="Xóa phiên">×</button>
+        </div>`;
+    })
+    .join('');
 
-  dom.lookupResultsContainer.querySelectorAll('.excerpt-toggle-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('aria-controls');
-      const drawer = document.getElementById(targetId);
-      const expanded = btn.getAttribute('aria-expanded') === 'true';
-      btn.setAttribute('aria-expanded', String(!expanded));
-      drawer.classList.toggle('hidden', expanded);
+  dom.sessionList.querySelectorAll('.session-item').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.session-del')) return;
+      state.activeSessionId = el.dataset.sessionId;
+      const s = getActiveSession();
+      state.selectedFocus = s.focusId || 'all';
+      renderFocusPills();
+      renderSessionList();
+      renderActiveConversation();
+      switchTab('chat');
+    });
+  });
+
+  dom.sessionList.querySelectorAll('.session-del').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.delId;
+      state.sessions = state.sessions.filter((s) => s.id !== id);
+      if (state.sessions.length === 0) {
+        const fresh = createChatSession(state.selectedFocus);
+        state.sessions = [fresh];
+        state.activeSessionId = fresh.id;
+      } else if (state.activeSessionId === id) {
+        state.activeSessionId = state.sessions[0].id;
+      }
+      persistSessions();
+      renderSessionList();
+      renderActiveConversation();
     });
   });
 }
 
-function renderAnswerCardHtml(item) {
-  const drawerId = `drawer_${item.id}`;
-
-  const scenarioBlockHtml =
-    item.huongXuLyTinhHuong && item.huongXuLyTinhHuong.length > 0
-      ? `
-      <div class="block-scenario">
-        <div class="block-label">Hướng xử lý tình huống thực tế gợi ý (Tổ An ninh)</div>
-        <ol class="scenario-steps-list">
-          ${item.huongXuLyTinhHuong.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}
-        </ol>
-        ${
-          item.luuYThucTien
-            ? `<div class="scenario-note"><strong>Lưu ý thẩm quyền / nghiệp vụ:</strong> ${escapeHtml(item.luuYThucTien)}</div>`
-            : ''
-        }
-      </div>`
-      : item.luuYThucTien
-      ? `<div class="block-scenario"><div class="scenario-note" style="margin-top:0;padding-top:0;border-top:none;"><strong>Lưu ý thực tiễn:</strong> ${escapeHtml(item.luuYThucTien)}</div></div>`
-      : '';
-
-  const basesHtml =
-    item.canCuPhapLy && item.canCuPhapLy.length > 0
-      ? `<div class="bases-grid">
-          ${item.canCuPhapLy
-            .map((basis) => {
-              const meta = STATUS_META[basis.trangThaiHieuLuc] || STATUS_META.can_doi_chieu;
-              return `
-              <div class="legal-basis-card">
-                <div class="basis-top-row">
-                  <span class="basis-code">${escapeHtml(basis.soHieu)}</span>
-                  <span class="status-badge ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
-                </div>
-                <div class="basis-title">${escapeHtml(basis.tenVanBan)}</div>
-                <div class="basis-details-grid">
-                  <div><strong>Cơ quan ban hành:</strong> ${escapeHtml(basis.coQuanBanHanh)}</div>
-                  <div><strong>Điều / Khoản / Điểm:</strong> <span class="basis-article-highlight">${escapeHtml(basis.dieuKhoanDiem)}</span></div>
-                </div>
-                ${basis.ghiChuHieuLuc ? `<div class="basis-status-note">${escapeHtml(basis.ghiChuHieuLuc)}</div>` : ''}
-              </div>`;
-            })
-            .join('')}
-        </div>`
-      : `<div class="empty-state-box">Chưa tìm thấy căn cứ pháp lý xác minh trực tiếp. Cần đối chiếu bản gốc trên CSDLQG về VBPL.</div>`;
-
-  const excerptsHtml =
-    item.trichDoanGoc && item.trichDoanGoc.length > 0
-      ? item.trichDoanGoc
-          .map(
-            (ex) => `
-          <div>
-            <div class="excerpt-subhead">${escapeHtml(ex.tieuDe)} ${ex.nguon ? `• ${escapeHtml(ex.nguon)}` : ''}</div>
-            <blockquote class="excerpt-quote">${escapeHtml(ex.noiDung)}</blockquote>
-          </div>`
-          )
-          .join('')
-      : `<div class="empty-state-box">Không có trích đoạn toàn văn trực tiếp; vui lòng mở liên kết nguồn chính thống bên dưới để đối chiếu.</div>`;
-
-  const linksHtml =
-    item.nguonThamKhao && item.nguonThamKhao.length > 0
-      ? `
-        <div>
-          <div class="excerpt-subhead">Nguồn web chính thống đã đối chiếu (${item.nguonThamKhao.length})</div>
-          <div class="source-links-list">
-            ${item.nguonThamKhao
-              .map(
-                (src) =>
-                  `<a class="source-link-item" href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(src.tieuDe || src.url)}</a>`
-              )
-              .join('')}
-          </div>
-        </div>`
-      : '';
-
-  const queriesHtml =
-    item.searchQueries && item.searchQueries.length > 0
-      ? `
-        <div>
-          <div class="excerpt-subhead">Truy vấn Google Search Grounding đã chạy</div>
-          <div class="search-queries-list">
-            ${item.searchQueries.map((q) => `<span class="search-query-tag">${escapeHtml(q)}</span>`).join('')}
-          </div>
-        </div>`
-      : '';
-
-  return `
-    <article class="answer-card" data-answer-id="${escapeHtml(item.id)}">
-      <div class="answer-question-header">
-        <div class="answer-meta-row">
-          <span class="answer-timestamp">
-            Đối chiếu ngày ${escapeHtml(item.checkedDate)} • ${escapeHtml(item.categoryLabel)} •
-            ${item.consultMode === 'quick' ? 'Tra cứu nhanh' : 'Tư vấn tình huống'}
-          </span>
-          <span class="source-mode-pill ${item.groundingEnabled ? 'mode-grounding' : 'mode-local'}">
-            ${item.groundingEnabled ? 'Nguồn chính thống + Drive' : 'Chỉ kho Drive/cục bộ'}
-          </span>
-        </div>
-        <div class="answer-question-text">${escapeHtml(item.question)}</div>
-      </div>
-
-      <!-- Khối 1: Kết luận ngắn gọn -->
-      <div class="block-conclusion">
-        <div class="block-label">1. Kết luận &amp; Định hướng ngắn gọn</div>
-        <p class="conclusion-text">${escapeHtml(item.ketLuanNganGon)}</p>
-      </div>
-
-      <!-- Khối tình huống thực tế (linh hoạt theo bối cảnh) -->
-      ${scenarioBlockHtml}
-
-      <!-- Khối 2: Danh sách thẻ Căn cứ pháp lý -->
-      <div class="block-bases">
-        <div class="block-label">2. Căn cứ pháp lý hiện hành (${item.canCuPhapLy?.length || 0})</div>
-        ${basesHtml}
-      </div>
-
-      <!-- Khối 3: Nút Xem trích đoạn / nguồn đối chiếu -->
-      <div class="block-excerpts">
-        <button
-          type="button"
-          class="excerpt-toggle-btn"
-          aria-expanded="false"
-          aria-controls="${drawerId}"
-        >
-          <span>3. Xem trích đoạn / nguồn đối chiếu</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
-        </button>
-        <div id="${drawerId}" class="excerpt-drawer hidden">
-          ${excerptsHtml}
-          ${linksHtml}
-          ${queriesHtml}
-        </div>
-      </div>
-
-      <!-- Khối 4: Lưu ý đối chiếu bắt buộc -->
-      <div class="block-disclaimer">
-        ${escapeHtml(MANDATORY_DISCLAIMER)}
-      </div>
-    </article>
-  `;
+function formatBotMessageForCopy(msg) {
+  const parts = [];
+  if (msg.phanHoiTuVan) parts.push(msg.phanHoiTuVan);
+  if (msg.buocXuLy?.length) {
+    parts.push('\nCác bước xử lý:\n' + msg.buocXuLy.map((s, i) => `${i + 1}. ${s}`).join('\n'));
+  }
+  if (msg.canCuPhapLy?.length) {
+    parts.push(
+      '\nCăn cứ pháp lý:\n' +
+        msg.canCuPhapLy
+          .map((b) => `- ${b.soHieu} (${b.dieuKhoanDiem}) — ${b.tenVanBan}`)
+          .join('\n')
+    );
+  }
+  parts.push(`\n(${MANDATORY_DISCLAIMER})`);
+  return parts.join('\n');
 }
 
-async function handleLegalQuery(rawQuestion) {
-  const question = String(rawQuestion || '').trim();
-  if (!question || state.isQuerying) return;
+function renderActiveConversation() {
+  const session = getActiveSession();
+  const hasMsgs = session.messages.length > 0;
+  dom.chatWelcomeView.classList.toggle('hidden', hasMsgs);
+
+  if (!hasMsgs) {
+    dom.chatMessagesList.innerHTML = '';
+    return;
+  }
+
+  const lastIdx = session.messages.length - 1;
+  dom.chatMessagesList.innerHTML = session.messages
+    .map((msg, idx) => {
+      if (msg.role === 'user') {
+        return `
+          <div class="msg-row user">
+            <div class="msg-bubble-user">${escapeHtml(msg.text)}</div>
+          </div>`;
+      }
+
+      const drawerId = `ex_${msg.id}`;
+      const stepsHtml =
+        msg.buocXuLy && msg.buocXuLy.length > 0
+          ? `<ol class="bot-steps">${msg.buocXuLy.map((st) => `<li>${escapeHtml(st)}</li>`).join('')}</ol>`
+          : '';
+
+      const basesHtml =
+        msg.canCuPhapLy && msg.canCuPhapLy.length > 0
+          ? `
+            <div class="bases-section">
+              <div class="micro-label mono">Căn cứ pháp lý (${msg.canCuPhapLy.length})</div>
+              <div class="basis-chips-wrap">
+                ${msg.canCuPhapLy
+                  .map((b) => {
+                    const meta = STATUS_META[b.trangThaiHieuLuc] || STATUS_META.can_doi_chieu;
+                    return `
+                      <details class="basis-item">
+                        <summary class="basis-summary">
+                          <div class="basis-summary-left">
+                            <span class="basis-code mono">${escapeHtml(b.soHieu)}</span>
+                            <span class="basis-article">${escapeHtml(b.dieuKhoanDiem)}</span>
+                          </div>
+                          <span class="status-pill ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
+                        </summary>
+                        <div class="basis-detail">
+                          <div><strong>${escapeHtml(b.tenVanBan)}</strong></div>
+                          <div>Cơ quan: ${escapeHtml(b.coQuanBanHanh)}</div>
+                          ${b.ghiChuHieuLuc ? `<div>${escapeHtml(b.ghiChuHieuLuc)}</div>` : ''}
+                        </div>
+                      </details>`;
+                  })
+                  .join('')}
+              </div>
+            </div>`
+          : '';
+
+      const hasSources = (msg.trichDoanGoc?.length || 0) > 0 || (msg.nguonThamKhao?.length || 0) > 0;
+      const excerptsHtml = (msg.trichDoanGoc || [])
+        .map(
+          (ex) => `
+            <div>
+              <div class="micro-label mono">${escapeHtml(ex.tieuDe)} ${ex.nguon ? `• ${escapeHtml(ex.nguon)}` : ''}</div>
+              <blockquote class="excerpt-quote">${escapeHtml(ex.noiDung)}</blockquote>
+            </div>`
+        )
+        .join('');
+      const linksHtml = (msg.nguonThamKhao || [])
+        .map(
+          (s) =>
+            `<a class="source-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(s.tieuDe || s.url)}</a>`
+        )
+        .join('');
+
+      const followupsHtml =
+        idx === lastIdx && msg.cauHoiGoiYTiep && msg.cauHoiGoiYTiep.length > 0
+          ? `
+            <div class="followup-chips">
+              ${msg.cauHoiGoiYTiep
+                .map(
+                  (q) =>
+                    `<button type="button" class="followup-chip" data-followup="${escapeHtml(q)}">${escapeHtml(q)}</button>`
+                )
+                .join('')}
+            </div>`
+          : '';
+
+      return `
+        <div class="msg-row bot">
+          <div class="msg-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L4 5v6c0 5.25 3.4 10.05 8 11 4.6-.95 8-5.75 8-11V5l-8-3z" />
+            </svg>
+          </div>
+          <div class="msg-bubble-bot">
+            <div class="bot-head mono">
+              <div class="bot-head-left">
+                <strong>AN-NINH AI</strong>
+                <span>${escapeHtml(msg.checkedDate || '')}</span>
+                <span class="bot-badge ${msg.groundingEnabled ? '' : 'local-only'}">
+                  ${msg.groundingEnabled ? 'WEB LIVE + DRIVE' : 'DRIVE ONLY'}
+                </span>
+              </div>
+            </div>
+
+            <p class="bot-reply-text">${escapeHtml(msg.phanHoiTuVan || '')}</p>
+            ${stepsHtml}
+            ${basesHtml}
+
+            <div class="bot-tools-row">
+              <div class="bot-tool-btns">
+                ${
+                  hasSources
+                    ? `<button type="button" class="tool-chip-btn toggle-excerpt-btn" data-target="${drawerId}">Nguồn &amp; Trích đoạn</button>`
+                    : ''
+                }
+                <button type="button" class="tool-chip-btn copy-msg-btn" data-msg-id="${escapeHtml(msg.id)}">Sao chép</button>
+              </div>
+              <span class="bot-disclaimer">${escapeHtml(MANDATORY_DISCLAIMER)}</span>
+            </div>
+
+            ${
+              hasSources
+                ? `<div id="${drawerId}" class="excerpt-panel hidden">
+                    ${excerptsHtml}
+                    ${linksHtml}
+                  </div>`
+                : ''
+            }
+
+            ${followupsHtml}
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  // Bind dynamic buttons
+  dom.chatMessagesList.querySelectorAll('.toggle-excerpt-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const panel = document.getElementById(btn.dataset.target);
+      if (panel) panel.classList.toggle('hidden');
+    });
+  });
+
+  dom.chatMessagesList.querySelectorAll('.copy-msg-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const m = session.messages.find((x) => x.id === btn.dataset.msgId);
+      if (!m) return;
+      const text = formatBotMessageForCopy(m);
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Đã sao chép nội dung tư vấn.', 'success');
+      } catch {
+        showToast('Không thể truy cập clipboard.', 'error');
+      }
+    });
+  });
+
+  dom.chatMessagesList.querySelectorAll('.followup-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sendChatMessage(btn.dataset.followup);
+    });
+  });
+
+  scrollChatToBottom();
+}
+
+function scrollChatToBottom() {
+  requestAnimationFrame(() => {
+    dom.chatScrollArea.scrollTop = dom.chatScrollArea.scrollHeight;
+  });
+}
+
+async function sendChatMessage(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text || state.isSending) return;
 
   if (!hasActiveGeminiAuth()) {
-    showToast('Vui lòng nhập Gemini API Key hoặc kết nối Apps Script URL của Tổ trước khi tra cứu.', 'error');
+    showToast('Vui lòng kết nối Apps Script URL hoặc nhập Gemini API Key.', 'error');
     openSettingsModal();
     return;
   }
 
-  state.isQuerying = true;
+  const session = getActiveSession();
+  const priorHistory = [...session.messages];
+
+  // Ghi nhận tin nhắn người dùng ngay lập tức
+  if (session.messages.length === 0) {
+    session.title = text.length > 44 ? `${text.slice(0, 44)}...` : text;
+    session.focusId = state.selectedFocus;
+  }
+  session.messages.push({
+    id: `u_${Date.now()}`,
+    role: 'user',
+    text,
+    createdAt: new Date().toISOString(),
+  });
+  session.updatedAt = new Date().toISOString();
+  persistSessions();
+
+  dom.queryInput.value = '';
+  autoResizeTextarea();
+  renderSessionList();
+  renderActiveConversation();
+
+  state.isSending = true;
   dom.submitQueryBtn.disabled = true;
 
-  const loadingEl = document.createElement('div');
-  loadingEl.className = 'loading-card';
-  loadingEl.id = 'activeLoadingCard';
-  loadingEl.innerHTML = `
-    <div class="spinner" aria-hidden="true"></div>
-    <div class="loading-text">
-      <strong>Đang phân tích ${state.consultMode === 'scenario' ? 'tình huống nghiệp vụ' : 'điều luật'} &amp; đối chiếu hiệu lực (${escapeHtml(getTodayViString())})...</strong><br />
-      ${
-        state.settings.groundingEnabled
-          ? 'Đang đối chiếu dữ liệu Google Drive cập nhật hằng ngày kết hợp nguồn chính thống (vanban.chinhphu.vn, vbpl.vn, bocongan.gov.vn).'
-          : 'Đang tra cứu trong kho dữ liệu Google Drive / cục bộ.'
-      }
+  // Thêm chỉ báo đang phân tích ở cuối luồng chat
+  const typingEl = document.createElement('div');
+  typingEl.className = 'msg-row bot';
+  typingEl.id = 'activeTypingRow';
+  typingEl.innerHTML = `
+    <div class="msg-avatar" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2L4 5v6c0 5.25 3.4 10.05 8 11 4.6-.95 8-5.75 8-11V5l-8-3z" />
+      </svg>
     </div>
-  `;
-  dom.lookupResultsContainer.prepend(loadingEl);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+    <div class="typing-row mono">
+      <span class="spinner"></span>
+      <span>Đang đối chiếu VBPL (${escapeHtml(getTodayViString())}) &amp; kho nội bộ...</span>
+    </div>`;
+  dom.chatMessagesList.appendChild(typingEl);
+  scrollChatToBottom();
 
   try {
     let officialWebItems = [];
     if (state.settings.groundingEnabled && state.settings.groundingMode !== 'paid_grounding') {
       const fetched = await searchOfficialSourcesFree({
-        query: question,
+        query: text,
         appsScriptUrl: state.settings.appsScriptUrl,
         hasLocalServer: state.localOfficialSearchAvailable,
       });
       officialWebItems = fetched.items || [];
     }
 
-    const result = await queryLegalAssistant({
-      question,
-      categoryId: state.selectedCategory,
-      consultMode: state.consultMode,
+    const botReply = await queryLegalAssistant({
+      question: text,
+      categoryId: state.selectedFocus,
+      conversationHistory: priorHistory,
       groundingEnabled: state.settings.groundingEnabled,
       groundingMode: state.settings.groundingMode,
       officialWebItems,
@@ -724,31 +780,29 @@ async function handleLegalQuery(rawQuestion) {
       useServerProxy: !state.settings.geminiApiKey && state.serverProxyAvailable,
     });
 
-    loadingEl.remove();
-    state.history = saveHistory([result, ...state.history]);
-    dom.queryInput.value = '';
-    autoResizeTextarea();
-    renderResultsHistory();
+    typingEl.remove();
+    session.messages.push(botReply);
+    session.updatedAt = new Date().toISOString();
+    // Đưa phiên vừa trò chuyện lên đầu danh sách
+    state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)];
+    persistSessions();
+    renderSessionList();
+    renderActiveConversation();
   } catch (err) {
-    loadingEl.remove();
-    const errEl = document.createElement('div');
-    errEl.className = 'error-card';
-    if (err.message === 'CHUA_CO_API_KEY') {
-      errEl.textContent =
-        'Chưa kết nối Gemini API Key hoặc Apps Script URL. Hãy mở Cài đặt để nhập khóa API hoặc dán link Apps Script của Tổ.';
-      openSettingsModal();
-    } else {
-      errEl.textContent = `Không thể hoàn tất tra cứu: ${err.message}`;
-    }
-    dom.lookupResultsContainer.prepend(errEl);
-    showToast('Tra cứu gặp lỗi. Vui lòng kiểm tra kết nối hoặc hạn mức API.', 'error');
+    typingEl.remove();
+    const errDiv = document.createElement('div');
+    errDiv.className = 'error-inline';
+    errDiv.textContent = `Lỗi tư vấn: ${err.message}`;
+    dom.chatMessagesList.appendChild(errDiv);
+    scrollChatToBottom();
+    showToast('Không thể nhận phản hồi AI. Kiểm tra kết nối hoặc hạn mức.', 'error');
   } finally {
-    state.isQuerying = false;
+    state.isSending = false;
     dom.submitQueryBtn.disabled = false;
   }
 }
 
-// ===== TAB 2: KHO DỮ LIỆU & ĐỒNG BỘ GOOGLE DRIVE =====
+// ===== TAB 2: KHO DỮ LIỆU & ĐỒNG BỘ =====
 
 function renderDatabaseTab() {
   const stats = getDatabaseStats(state.database);
@@ -756,32 +810,44 @@ function renderDatabaseTab() {
   dom.statTotalArticles.textContent = String(stats.totalArticles);
   dom.statLastSync.textContent = formatDateTimeVi(stats.lastSync);
   dom.appsScriptUrlInput.value = state.settings.appsScriptUrl || '';
+  dom.sidebarDocCount.textContent = String(stats.totalDocs);
 
+  renderWatchlist();
   renderStoredDocumentsList();
   renderAutoUpdateLogs();
+}
+
+function renderWatchlist() {
+  const list = state.database?.watchlist?.length ? state.database.watchlist : WATCHLIST_DOCUMENTS;
+  dom.watchlistCountBadge.textContent = `${list.length} VB`;
+  dom.lookupWatchlistList.innerHTML = list
+    .map(
+      (w) => `
+      <div class="compact-item">
+        <strong class="mono">${escapeHtml(w.soHieu)}</strong> — ${escapeHtml(w.tenVanBan)}
+      </div>`
+    )
+    .join('');
 }
 
 function renderStoredDocumentsList() {
   const filterText = (dom.docFilterInput.value || '').trim().toLowerCase();
   const docs = state.database.documents || [];
-
   const filtered = filterText
-    ? docs.filter((d) => {
-        const blob = `${d.soHieu} ${d.tenVanBan} ${d.coQuanBanHanh} ${d.tomTat} ${(d.dieuKhoan || [])
+    ? docs.filter((d) =>
+        `${d.soHieu} ${d.tenVanBan} ${d.tenFileGoc || ''} ${d.tomTat} ${(d.dieuKhoan || [])
           .map((a) => `${a.soDieu} ${a.tieuDe} ${a.noiDung}`)
-          .join(' ')}`.toLowerCase();
-        return blob.includes(filterText);
-      })
+          .join(' ')}`
+          .toLowerCase()
+          .includes(filterText)
+      )
     : docs;
 
   if (filtered.length === 0) {
     dom.storedDocsList.innerHTML =
       docs.length === 0
-        ? `<div class="empty-state-box">
-            <strong>Kho hiện đang trống (0 văn bản).</strong><br />
-            Hệ thống tuyệt đối không tự sinh điều luật mẫu. Hãy dán <em>Apps Script Web App URL</em> rồi bấm <em>"Tải dữ liệu mới nhất từ Drive"</em>, <em>"Kích hoạt quét cập nhật văn bản hôm nay ngay"</em> hoặc nạp tài liệu ở khung phía trên.
-          </div>`
-        : `<div class="empty-state-box">Không tìm thấy văn bản khớp từ khóa "${escapeHtml(filterText)}".</div>`;
+        ? '<div class="empty-note">Kho trống (0 văn bản). Tải từ Drive hoặc nạp PDF/Word/Excel ở khung trên.</div>'
+        : `<div class="empty-note">Không có kết quả cho "${escapeHtml(filterText)}".</div>`;
     return;
   }
 
@@ -790,53 +856,44 @@ function renderStoredDocumentsList() {
       const meta = STATUS_META[doc.trangThaiHieuLuc] || STATUS_META.can_doi_chieu;
       const articles = doc.dieuKhoan || [];
       return `
-        <article class="stored-doc-item">
+        <div class="stored-doc-item">
           <div class="stored-doc-head">
             <div>
-              <div class="basis-code">${escapeHtml(doc.soHieu)}</div>
-              <div class="basis-title">${escapeHtml(doc.tenVanBan)}</div>
+              <span class="basis-code mono">${escapeHtml(doc.soHieu)}</span>
+              <div>${escapeHtml(doc.tenVanBan)}</div>
             </div>
-            <span class="status-badge ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
+            <span class="status-pill ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
           </div>
-          <div class="stored-doc-meta">
-            ${escapeHtml(doc.coQuanBanHanh)} • ${escapeHtml(getCategoryLabel(doc.chuyenDe))} • ${articles.length} điều khoản
-            ${doc.ngayHieuLuc ? ` • Hiệu lực: ${escapeHtml(doc.ngayHieuLuc)}` : ''}
+          <div class="stored-doc-meta mono">
+            ${escapeHtml(getCategoryLabel(doc.chuyenDe))} • ${articles.length} mục/điều
+            ${doc.tenFileGoc ? ` • ${escapeHtml(doc.tenFileGoc)}` : ''}
           </div>
-          ${doc.tomTat ? `<div class="watchlist-name">${escapeHtml(doc.tomTat)}</div>` : ''}
-          <details>
-            <summary class="text-btn" style="padding-left:0;">Xem chi tiết điều khoản (${articles.length})</summary>
+          <details style="margin-top:6px;">
+            <summary class="mini-link" style="padding-left:0;">Xem chi tiết (${articles.length})</summary>
             <div class="stored-doc-articles">
-              ${
-                articles.length > 0
-                  ? articles
-                      .map(
-                        (a) => `
-                      <div class="article-snippet">
-                        <strong>${escapeHtml(a.soDieu)}${a.tieuDe ? ` — ${escapeHtml(a.tieuDe)}` : ''}</strong>
-                        <div>${escapeHtml(a.noiDung)}</div>
-                      </div>`
-                      )
-                      .join('')
-                  : '<div class="stored-doc-meta">Chưa có điều khoản chi tiết.</div>'
-              }
+              ${articles
+                .map(
+                  (a) => `
+                  <div class="article-snippet">
+                    <strong>${escapeHtml(a.soDieu)}${a.tieuDe ? ` — ${escapeHtml(a.tieuDe)}` : ''}</strong>
+                    <div>${escapeHtml(a.noiDung)}</div>
+                  </div>`
+                )
+                .join('')}
             </div>
           </details>
-          <div style="display:flex; justify-content:flex-end;">
-            <button type="button" class="btn-danger-text delete-doc-btn" data-doc-id="${escapeHtml(doc.id)}">
-              Xóa khỏi kho cục bộ
-            </button>
+          <div style="text-align:right;margin-top:4px;">
+            <button type="button" class="mini-link danger delete-doc-btn" data-doc-id="${escapeHtml(doc.id)}">Xóa</button>
           </div>
-        </article>
-      `;
+        </div>`;
     })
     .join('');
 
   dom.storedDocsList.querySelectorAll('.delete-doc-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.docId;
-      state.database = deleteDocument(state.database, id);
+      state.database = deleteDocument(state.database, btn.dataset.docId);
       renderDatabaseTab();
-      showToast('Đã xóa văn bản khỏi kho cục bộ (bấm "Đẩy dữ liệu lên Drive" nếu muốn cập nhật lên Drive).');
+      showToast('Đã xóa văn bản khỏi kho cục bộ.');
     });
   });
 }
@@ -844,16 +901,16 @@ function renderStoredDocumentsList() {
 function renderAutoUpdateLogs() {
   const logs = state.database.autoUpdateLogs || [];
   if (logs.length === 0) {
-    dom.autoUpdateLogsList.innerHTML =
-      '<div class="empty-state-box">Chưa có nhật ký tự động cập nhật từ Google Drive.</div>';
+    dom.autoUpdateLogsList.innerHTML = '<div class="empty-note">Chưa có nhật ký cập nhật tự động.</div>';
     return;
   }
   dom.autoUpdateLogsList.innerHTML = logs
-    .slice(0, 10)
+    .slice(0, 8)
     .map(
       (log) => `
-      <div class="log-entry">
-        <strong>${escapeHtml(formatDateTimeVi(log.timestamp))}</strong> — ${escapeHtml(log.message || '')}
+      <div class="compact-item">
+        <strong class="mono">${escapeHtml(formatDateTimeVi(log.timestamp))}</strong><br />
+        ${escapeHtml(log.message || '')}
       </div>`
     )
     .join('');
@@ -863,20 +920,18 @@ async function handlePullFromDrive() {
   const url = dom.appsScriptUrlInput.value.trim();
   state.settings = saveSettings({ appsScriptUrl: url });
   updateApiKeyIndicators();
-  setStatusBox(dom.driveSyncStatus, 'Đang tải law_database.json mới nhất từ Google Drive...', 'info');
+  setStatusBox(dom.driveSyncStatus, 'Đang tải law_database.json từ Google Drive...', 'info');
   toggleDriveButtons(true);
   try {
-    const { database, hasServerGeminiKey, message } = await fetchDatabaseFromDrive(url);
-    state.appsScriptHasGeminiKey = hasServerGeminiKey;
+    const { database, message } = await fetchDatabaseFromDrive(url);
     state.database = saveDatabase(database);
     state.lastRealtimeSyncAt = new Date();
     renderDatabaseTab();
-    renderWatchlist();
     updateDriveSyncIndicators('connected');
     setStatusBox(dom.driveSyncStatus, message, 'success');
-    showToast('Đã tải dữ liệu mới nhất từ Google Drive.', 'success');
+    showToast('Đã tải dữ liệu mới nhất từ Drive.', 'success');
   } catch (err) {
-    updateDriveSyncIndicators('error', err.message);
+    updateDriveSyncIndicators('error');
     setStatusBox(dom.driveSyncStatus, err.message, 'error');
     showToast(err.message, 'error');
   } finally {
@@ -887,21 +942,16 @@ async function handlePullFromDrive() {
 async function handleTriggerDailyUpdate() {
   const url = dom.appsScriptUrlInput.value.trim();
   state.settings = saveSettings({ appsScriptUrl: url });
-  setStatusBox(
-    dom.driveSyncStatus,
-    'Đang kích hoạt Apps Script quét văn bản QPPL mới hôm nay từ nguồn chính thống (15–40 giây)...',
-    'info'
-  );
+  setStatusBox(dom.driveSyncStatus, 'Đang quét văn bản mới hôm nay từ nguồn chính thống (15–40 giây)...', 'info');
   toggleDriveButtons(true);
   try {
     const { database, message } = await triggerDailyUpdateOnDrive(url);
     state.database = saveDatabase(database);
     state.lastRealtimeSyncAt = new Date();
     renderDatabaseTab();
-    renderWatchlist();
     updateDriveSyncIndicators('connected');
     setStatusBox(dom.driveSyncStatus, message, 'success');
-    showToast('Đã hoàn tất quét cập nhật văn bản hôm nay.', 'success');
+    showToast('Đã quét cập nhật văn bản hôm nay.', 'success');
   } catch (err) {
     setStatusBox(dom.driveSyncStatus, err.message, 'error');
     showToast(err.message, 'error');
@@ -913,7 +963,7 @@ async function handleTriggerDailyUpdate() {
 async function handlePushToDrive() {
   const url = dom.appsScriptUrlInput.value.trim();
   state.settings = saveSettings({ appsScriptUrl: url });
-  setStatusBox(dom.driveSyncStatus, 'Đang đẩy & hợp nhất dữ liệu lên Google Drive...', 'info');
+  setStatusBox(dom.driveSyncStatus, 'Đang đồng bộ lên Google Drive...', 'info');
   toggleDriveButtons(true);
   try {
     const payloadDb = { ...state.database, lastUpdated: new Date().toISOString() };
@@ -923,7 +973,7 @@ async function handlePushToDrive() {
     renderDatabaseTab();
     updateDriveSyncIndicators('connected');
     setStatusBox(dom.driveSyncStatus, message, 'success');
-    showToast('Đã đồng bộ dữ liệu lên Google Drive cho cả Tổ.', 'success');
+    showToast('Đã đẩy dữ liệu lên Google Drive.', 'success');
   } catch (err) {
     setStatusBox(dom.driveSyncStatus, err.message, 'error');
     showToast(err.message, 'error');
@@ -942,32 +992,26 @@ async function handleImportJsonFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
-    const text = await file.text();
-    const parsed = JSON.parse(text);
+    const parsed = JSON.parse(await file.text());
     const mergedDocs = Array.isArray(parsed.documents)
       ? [...parsed.documents, ...state.database.documents]
       : Array.isArray(parsed)
       ? [...parsed, ...state.database.documents]
       : [parsed, ...state.database.documents];
 
-    const nextDb = sanitizeDatabase({
-      ...state.database,
-      ...(typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}),
-      documents: mergedDocs,
-      lastUpdated: new Date().toISOString(),
-    });
-    state.database = saveDatabase(nextDb);
-    renderDatabaseTab();
-    renderWatchlist();
-    setStatusBox(
-      dom.driveSyncStatus,
-      `Đã nhập thành công tệp ${file.name}. Kho hiện có ${state.database.documents.length} văn bản.`,
-      'success'
+    state.database = saveDatabase(
+      sanitizeDatabase({
+        ...state.database,
+        ...(typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}),
+        documents: mergedDocs,
+        lastUpdated: new Date().toISOString(),
+      })
     );
-    showToast('Nhập tệp JSON thành công.', 'success');
+    renderDatabaseTab();
+    setStatusBox(dom.driveSyncStatus, `Đã nhập ${file.name} (${state.database.documents.length} văn bản).`, 'success');
+    showToast('Nhập JSON thành công.', 'success');
   } catch (err) {
-    setStatusBox(dom.driveSyncStatus, `Tệp JSON không hợp lệ: ${err.message}`, 'error');
-    showToast('Tệp JSON không hợp lệ.', 'error');
+    setStatusBox(dom.driveSyncStatus, `JSON không hợp lệ: ${err.message}`, 'error');
   } finally {
     event.target.value = '';
   }
@@ -976,8 +1020,8 @@ async function handleImportJsonFile(event) {
 function clearPendingIngestFile() {
   state.pendingIngestFile = null;
   dom.ingestFileInput.value = '';
-  if (dom.ingestFilePill) dom.ingestFilePill.classList.add('hidden');
-  if (dom.ingestFilePillText) dom.ingestFilePillText.textContent = '';
+  dom.ingestFilePill.classList.add('hidden');
+  dom.ingestFilePillText.textContent = '';
 }
 
 async function processSelectedIngestFile(file) {
@@ -985,38 +1029,24 @@ async function processSelectedIngestFile(file) {
   dom.normalizeSaveBtn.disabled = true;
   setStatusBox(dom.ingestStatusBox, `Đang đọc tệp "${file.name}"...`, 'info');
   try {
-    const parsed = await parseUploadedFile(file, (msg) => {
-      setStatusBox(dom.ingestStatusBox, msg, 'info');
-    });
+    const parsed = await parseUploadedFile(file, (msg) => setStatusBox(dom.ingestStatusBox, msg, 'info'));
     state.pendingIngestFile = parsed;
-    if (parsed.text) {
-      dom.ingestTextInput.value = parsed.text;
-    } else if (parsed.kind === 'multimodal') {
-      dom.ingestTextInput.value = '';
-    }
+    if (parsed.text) dom.ingestTextInput.value = parsed.text;
+    else if (parsed.kind === 'multimodal') dom.ingestTextInput.value = '';
 
-    if (dom.ingestFilePill && dom.ingestFilePillText) {
-      dom.ingestFilePillText.textContent =
-        parsed.kind === 'multimodal'
-          ? `📄 ${parsed.fileName} (OCR trực tiếp bằng Gemini)`
-          : `📄 ${parsed.fileName} (${parsed.fileType.toUpperCase()})`;
-      dom.ingestFilePill.classList.remove('hidden');
-    }
-
+    dom.ingestFilePillText.textContent =
+      parsed.kind === 'multimodal'
+        ? `${parsed.fileName} [OCR GEMINI]`
+        : `${parsed.fileName} [${parsed.fileType.toUpperCase()}]`;
+    dom.ingestFilePill.classList.remove('hidden');
     setStatusBox(dom.ingestStatusBox, parsed.summary, 'success');
   } catch (err) {
     clearPendingIngestFile();
-    setStatusBox(dom.ingestStatusBox, `Không đọc được tệp: ${err.message}`, 'error');
+    setStatusBox(dom.ingestStatusBox, err.message, 'error');
     showToast(err.message, 'error');
   } finally {
     dom.normalizeSaveBtn.disabled = false;
   }
-}
-
-async function handleIngestFileSelect(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  await processSelectedIngestFile(file);
 }
 
 async function handleNormalizeAndSave() {
@@ -1027,41 +1057,26 @@ async function handleNormalizeAndSave() {
   const hasMultimodal = Boolean(pending && pending.kind === 'multimodal' && pending.base64);
 
   if (!rawText && !sourceUrl && !hasMultimodal) {
-    setStatusBox(
-      dom.ingestStatusBox,
-      'Vui lòng chọn tệp (PDF, Word .docx, Excel .xlsx, ảnh chụp, TXT...), dán nội dung văn bản hoặc nhập link nguồn.',
-      'error'
-    );
+    setStatusBox(dom.ingestStatusBox, 'Hãy chọn tệp (PDF/Word/Excel/Ảnh), dán chữ hoặc nhập link.', 'error');
     return;
   }
-
   if (!hasActiveGeminiAuth()) {
-    showToast('Vui lòng nhập Gemini API Key hoặc kết nối Apps Script URL để chuẩn hóa văn bản.', 'error');
+    showToast('Cần nối Apps Script URL hoặc nhập Gemini API Key.', 'error');
     openSettingsModal();
     return;
   }
 
   dom.normalizeSaveBtn.disabled = true;
-  setStatusBox(
-    dom.ingestStatusBox,
-    'Đang gọi Gemini API bóc tách cấu trúc Điều/Mục/Bảng biểu (tuyệt đối không bịa nội dung)...',
-    'info'
-  );
-
+  setStatusBox(dom.ingestStatusBox, 'Đang chuẩn hóa & bóc tách mục/điều khoản...', 'info');
   try {
     let effectiveText = rawText;
     if (!effectiveText && !hasMultimodal && sourceUrl && state.settings.groundingMode !== 'paid_grounding') {
-      setStatusBox(dom.ingestStatusBox, 'Đang tải nội dung văn bản từ đường dẫn nguồn (miễn phí)...', 'info');
       effectiveText = await fetchUrlTextFree({
         targetUrl: sourceUrl,
         appsScriptUrl: state.settings.appsScriptUrl,
         hasLocalServer: state.localOfficialSearchAvailable,
       });
-      if (!effectiveText) {
-        throw new Error(
-          'Không thể tự tải nội dung trang web từ đường dẫn này. Hãy copy nội dung văn bản dán trực tiếp vào ô văn bản rồi bấm Chuẩn hóa & Lưu.'
-        );
-      }
+      if (!effectiveText) throw new Error('Không tự tải được nội dung URL. Hãy copy chữ dán trực tiếp.');
     }
 
     const normalizedDoc = await normalizeLegalDocument({
@@ -1070,11 +1085,7 @@ async function handleNormalizeAndSave() {
       fileName: pending?.fileName || '',
       fileType: pending?.fileType || 'text',
       multimodalPart: hasMultimodal
-        ? {
-            mediaType: pending.mediaType,
-            mimeType: pending.mimeType,
-            base64: pending.base64,
-          }
+        ? { mediaType: pending.mediaType, mimeType: pending.mimeType, base64: pending.base64 }
         : null,
       categoryId,
       groundingMode: state.settings.groundingMode,
@@ -1088,40 +1099,33 @@ async function handleNormalizeAndSave() {
     state.database = upsertDocument(state.database, normalizedDoc);
     renderDatabaseTab();
 
-    let statusMessage = `Đã chuẩn hóa & lưu "${normalizedDoc.soHieu}" (${normalizedDoc.dieuKhoan.length} mục/điều khoản) vào kho cục bộ.`;
-
+    let statusMsg = `Đã nạp "${normalizedDoc.soHieu}" (${normalizedDoc.dieuKhoan.length} mục/điều).`;
     if (hasValidAppsScriptUrl()) {
       try {
-        setStatusBox(
-          dom.ingestStatusBox,
-          `${statusMessage} Đang tự động đồng bộ lên Google Drive cho cả Tổ...`,
-          'info'
-        );
+        setStatusBox(dom.ingestStatusBox, `${statusMsg} Đang đồng bộ lên Google Drive...`, 'info');
         const { database } = await pushDatabaseToDrive(state.settings.appsScriptUrl, state.database);
         state.database = saveDatabase(database);
         state.lastRealtimeSyncAt = new Date();
         renderDatabaseTab();
         updateDriveSyncIndicators('connected');
-        statusMessage += ' Đã đồng bộ tức thì lên Google Drive — AI đã sẵn sàng dùng tài liệu này để tư vấn!';
-      } catch (driveErr) {
-        statusMessage += ` (Lưu ý: chưa đẩy được lên Drive — ${driveErr.message})`;
+        statusMsg += ' Đã đồng bộ lên Drive — Chatbot dùng được ngay!';
+      } catch (e) {
+        statusMsg += ` (Chưa đẩy được Drive: ${e.message})`;
       }
     }
 
     dom.ingestTextInput.value = '';
     dom.ingestUrlInput.value = '';
     clearPendingIngestFile();
-    setStatusBox(dom.ingestStatusBox, statusMessage, 'success');
-    showToast('Đã chuẩn hóa và lưu tài liệu vào kho!', 'success');
+    setStatusBox(dom.ingestStatusBox, statusMsg, 'success');
+    showToast('Nạp tài liệu thành công!', 'success');
   } catch (err) {
-    setStatusBox(dom.ingestStatusBox, `Lỗi chuẩn hóa tài liệu: ${err.message}`, 'error');
-    showToast('Không chuẩn hóa được tài liệu.', 'error');
+    setStatusBox(dom.ingestStatusBox, `Lỗi: ${err.message}`, 'error');
+    showToast('Chuẩn hóa thất bại.', 'error');
   } finally {
     dom.normalizeSaveBtn.disabled = false;
   }
 }
-
-// ===== SETTINGS MODAL =====
 
 function openSettingsModal() {
   dom.geminiApiKeyInput.value = state.settings.geminiApiKey || '';
@@ -1135,32 +1139,29 @@ function closeSettingsModal() {
 }
 
 function handleSaveSettings() {
-  const apiKey = dom.geminiApiKeyInput.value.trim();
-  const model = dom.geminiModelSelect.value;
-  const groundingMode = dom.groundingModeSelect.value || 'free_official';
-  state.settings = saveSettings({ geminiApiKey: apiKey, geminiModel: model, groundingMode });
+  state.settings = saveSettings({
+    geminiApiKey: dom.geminiApiKeyInput.value.trim(),
+    geminiModel: dom.geminiModelSelect.value,
+    groundingMode: dom.groundingModeSelect.value || 'free_official',
+  });
   updateApiKeyIndicators();
   renderGroundingState();
   closeSettingsModal();
-  showToast('Đã lưu cài đặt kết nối cục bộ trên trình duyệt.', 'success');
+  showToast('Đã lưu cấu hình.', 'success');
 }
 
 function autoResizeTextarea() {
   dom.queryInput.style.height = 'auto';
-  dom.queryInput.style.height = `${Math.min(dom.queryInput.scrollHeight, 120)}px`;
+  dom.queryInput.style.height = `${Math.min(dom.queryInput.scrollHeight, 130)}px`;
 }
 
-// ===== INIT =====
-
-function initSelectOptions() {
+function initSelects() {
   dom.geminiModelSelect.innerHTML = GEMINI_MODELS.map(
     (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`
   ).join('');
-
   dom.groundingModeSelect.innerHTML = GROUNDING_MODES.map(
     (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`
   ).join('');
-
   dom.ingestCategorySelect.innerHTML = CATEGORIES.filter((c) => c.id !== 'all')
     .map(
       (c) =>
@@ -1170,133 +1171,122 @@ function initSelectOptions() {
 }
 
 function bindEvents() {
-  dom.navLookupBtn.addEventListener('click', () => switchTab('lookup'));
-  dom.navDatabaseBtn.addEventListener('click', () => {
-    switchTab('database');
-    renderDatabaseTab();
+  dom.openSidebarBtn.addEventListener('click', openMobileSidebar);
+  dom.closeSidebarBtn.addEventListener('click', closeMobileSidebar);
+  dom.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+  dom.sideNavChatBtn.addEventListener('click', () => switchTab('chat'));
+  dom.sideNavDatabaseBtn.addEventListener('click', () => switchTab('database'));
+  dom.navChatBtn.addEventListener('click', () => switchTab('chat'));
+  dom.navDatabaseBtn.addEventListener('click', () => switchTab('database'));
+
+  dom.newChatBtn.addEventListener('click', () => {
+    const active = getActiveSession();
+    if (active.messages.length > 0) {
+      const fresh = createChatSession(state.selectedFocus);
+      state.sessions.unshift(fresh);
+      state.activeSessionId = fresh.id;
+      persistSessions();
+    }
+    renderSessionList();
+    renderActiveConversation();
+    switchTab('chat');
+    dom.queryInput.focus();
   });
 
-  if (dom.sideNavLookupBtn) {
-    dom.sideNavLookupBtn.addEventListener('click', () => switchTab('lookup'));
-  }
-  if (dom.sideNavDatabaseBtn) {
-    dom.sideNavDatabaseBtn.addEventListener('click', () => {
-      switchTab('database');
-      renderDatabaseTab();
-    });
-  }
-
-  dom.modeScenarioBtn.addEventListener('click', () => setConsultMode('scenario'));
-  dom.modeQuickBtn.addEventListener('click', () => setConsultMode('quick'));
+  dom.clearAllChatsBtn.addEventListener('click', () => {
+    const fresh = createChatSession(state.selectedFocus);
+    state.sessions = [fresh];
+    state.activeSessionId = fresh.id;
+    persistSessions();
+    renderSessionList();
+    renderActiveConversation();
+    showToast('Đã xóa lịch sử hội thoại cục bộ.');
+  });
 
   dom.groundingToggle.addEventListener('change', () => {
     state.settings = saveSettings({ groundingEnabled: dom.groundingToggle.checked });
     renderGroundingState();
-    showToast(
-      dom.groundingToggle.checked
-        ? 'Đã bật Đối chiếu nguồn web thời gian thực.'
-        : 'Đã tắt nguồn web — chỉ tra cứu trong kho Google Drive / cục bộ.'
-    );
+    showToast(dom.groundingToggle.checked ? 'Bật đối chiếu nguồn Web Live.' : 'Chuyển sang chỉ dùng Kho Drive.');
   });
 
   dom.queryInput.addEventListener('input', autoResizeTextarea);
   dom.queryInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleLegalQuery(dom.queryInput.value);
+      sendChatMessage(dom.queryInput.value);
     }
   });
   dom.queryForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    handleLegalQuery(dom.queryInput.value);
+    sendChatMessage(dom.queryInput.value);
   });
 
-  dom.clearHistoryBtn.addEventListener('click', () => {
-    state.history = saveHistory([]);
-    renderResultsHistory();
-    showToast('Đã xóa lịch sử tra cứu cục bộ.');
-  });
-
-  // Tab 2 & Share events
   dom.appsScriptUrlInput.addEventListener('change', () => {
     state.settings = saveSettings({ appsScriptUrl: dom.appsScriptUrlInput.value.trim() });
     updateApiKeyIndicators();
-    if (hasValidAppsScriptUrl()) {
-      syncWithDriveSilently({ forceFullPull: true, showNotifyOnChange: true });
-    }
+    if (hasValidAppsScriptUrl()) syncWithDriveSilently({ forceFullPull: true, showNotifyOnChange: true });
   });
   dom.pullDriveBtn.addEventListener('click', handlePullFromDrive);
-  dom.triggerDailyUpdateBtn.addEventListener('click', handleTriggerDailyUpdate);
   dom.pushDriveBtn.addEventListener('click', handlePushToDrive);
+  dom.triggerDailyUpdateBtn.addEventListener('click', handleTriggerDailyUpdate);
   dom.copyShareLinkBtn.addEventListener('click', handleCopyShareLink);
-  if (dom.sidebarShareLinkBtn) {
-    dom.sidebarShareLinkBtn.addEventListener('click', handleCopyShareLink);
-  }
+  dom.sidebarShareLinkBtn.addEventListener('click', handleCopyShareLink);
   dom.exportJsonBtn.addEventListener('click', () => {
     exportDatabaseToJsonFile(state.database);
-    showToast('Đã tải xuống tệp JSON sao lưu.', 'success');
+    showToast('Đã xuất file JSON sao lưu.', 'success');
   });
   dom.importJsonInput.addEventListener('change', handleImportJsonFile);
-  dom.ingestFileInput.addEventListener('change', handleIngestFileSelect);
-  if (dom.clearIngestFileBtn) {
-    dom.clearIngestFileBtn.addEventListener('click', () => {
-      clearPendingIngestFile();
-      setStatusBox(dom.ingestStatusBox, '');
-    });
-  }
-  if (dom.ingestDropzone) {
-    dom.ingestDropzone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dom.ingestDropzone.classList.add('drag-over');
-    });
-    dom.ingestDropzone.addEventListener('dragleave', () => {
-      dom.ingestDropzone.classList.remove('drag-over');
-    });
-    dom.ingestDropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dom.ingestDropzone.classList.remove('drag-over');
-      const droppedFile = e.dataTransfer?.files?.[0];
-      if (droppedFile) {
-        processSelectedIngestFile(droppedFile);
-      }
-    });
-  }
+
+  dom.ingestFileInput.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) processSelectedIngestFile(file);
+  });
+  dom.clearIngestFileBtn.addEventListener('click', () => {
+    clearPendingIngestFile();
+    setStatusBox(dom.ingestStatusBox, '');
+  });
+  dom.ingestDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dom.ingestDropzone.classList.add('drag-over');
+  });
+  dom.ingestDropzone.addEventListener('dragleave', () => dom.ingestDropzone.classList.remove('drag-over'));
+  dom.ingestDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dom.ingestDropzone.classList.remove('drag-over');
+    const f = e.dataTransfer?.files?.[0];
+    if (f) processSelectedIngestFile(f);
+  });
   dom.normalizeSaveBtn.addEventListener('click', handleNormalizeAndSave);
   dom.docFilterInput.addEventListener('input', renderStoredDocumentsList);
 
-  // Settings Modal events
   dom.openSettingsBtn.addEventListener('click', openSettingsModal);
-  if (dom.sidebarSettingsBtn) {
-    dom.sidebarSettingsBtn.addEventListener('click', openSettingsModal);
-  }
+  dom.sidebarSettingsBtn.addEventListener('click', openSettingsModal);
   dom.bannerOpenSettingsBtn.addEventListener('click', openSettingsModal);
   dom.closeSettingsBtn.addEventListener('click', closeSettingsModal);
   dom.settingsModal.addEventListener('click', (e) => {
     if (e.target === dom.settingsModal) closeSettingsModal();
   });
   dom.toggleApiKeyVisBtn.addEventListener('click', () => {
-    const isHidden = dom.geminiApiKeyInput.type === 'password';
-    dom.geminiApiKeyInput.type = isHidden ? 'text' : 'password';
-    dom.toggleApiKeyVisBtn.textContent = isHidden ? 'Ẩn' : 'Hiện';
+    const hide = dom.geminiApiKeyInput.type === 'password';
+    dom.geminiApiKeyInput.type = hide ? 'text' : 'password';
+    dom.toggleApiKeyVisBtn.textContent = hide ? 'Ẩn' : 'Hiện';
   });
   dom.saveSettingsBtn.addEventListener('click', handleSaveSettings);
 }
 
 function bootstrap() {
   const todayStr = getTodayViString();
-  dom.headerTodayDate.textContent = todayStr;
-  if (dom.sidebarTodayDate) {
-    dom.sidebarTodayDate.textContent = todayStr;
-  }
+  dom.sidebarTodayDate.textContent = todayStr;
+  dom.welcomeTodayDate.textContent = todayStr;
 
   applySharedDriveUrlFromLocation();
-  initSelectOptions();
-  setConsultMode('scenario');
-  renderCategories();
+  initSelects();
+  renderFocusPills();
   renderGroundingState();
-  renderSampleQuestions();
-  renderWatchlist();
-  renderResultsHistory();
+  renderStarterPrompts();
+  renderSessionList();
+  renderActiveConversation();
   renderDatabaseTab();
   updateApiKeyIndicators();
   bindEvents();

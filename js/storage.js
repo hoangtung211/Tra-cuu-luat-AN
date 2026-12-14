@@ -7,6 +7,7 @@ const KEYS = {
   DB: 'an_ninh_law_database_v1',
   SETTINGS: 'an_ninh_settings_v1',
   HISTORY: 'an_ninh_query_history_v1',
+  SESSIONS: 'an_ninh_chat_sessions_v2',
 };
 
 export function createEmptyDatabase() {
@@ -317,6 +318,34 @@ export function loadHistory() {
 export function saveHistory(items) {
   const trimmed = items.slice(0, 20);
   localStorage.setItem(KEYS.HISTORY, JSON.stringify(trimmed));
+  return trimmed;
+}
+
+export function createChatSession(focusId = 'all') {
+  return {
+    id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: 'Phiên tư vấn mới',
+    focusId,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    messages: [],
+  };
+}
+
+export function loadChatSessions() {
+  try {
+    const raw = localStorage.getItem(KEYS.SESSIONS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((s) => s && s.id && Array.isArray(s.messages));
+  } catch {
+    return [];
+  }
+}
+
+export function saveChatSessions(sessions) {
+  const trimmed = (sessions || []).slice(0, 25);
+  localStorage.setItem(KEYS.SESSIONS, JSON.stringify(trimmed));
   return trimmed;
 }
 

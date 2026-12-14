@@ -42,6 +42,14 @@ export const OFFICIAL_LEGAL_DOMAINS = [
   'bocongan.gov.vn',
 ];
 
+// 4 trọng tâm gọn trên thanh HUD của Chatbot
+export const CHAT_FOCUS_AREAS = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'cutru', label: 'Người nước ngoài' },
+  { id: 'anm', label: 'An ninh mạng' },
+  { id: 'vphc', label: 'VPHC & Nghiệp vụ' },
+];
+
 export const CATEGORIES = [
   { id: 'all', label: 'Tất cả' },
   { id: 'vphc', label: 'Xử phạt VPHC' },
@@ -127,54 +135,31 @@ export const WATCHLIST_DOCUMENTS = [
   },
 ];
 
-// Tình huống thực tế & câu hỏi gợi ý sát nghiệp vụ Tổ An ninh Công an phường
-export const SAMPLE_QUESTIONS = [
+// 4 tình huống khởi đầu gọn gàng, đi thẳng trọng tâm Người nước ngoài & An ninh mạng
+export const STARTER_PROMPTS = [
   {
-    category: 'cutru',
-    kind: 'scenario',
-    text: 'Tình huống: Kiểm tra đột xuất nhà nghỉ trên địa bàn phường lúc 23h phát hiện 2 khách người nước ngoài không có khai báo tạm trú, chủ cơ sở quanh co không hợp tác. Tổ An ninh cần xử lý từng bước ra sao và viện dẫn căn cứ hiện hành nào?',
+    focus: 'cutru',
+    tag: 'Người nước ngoài',
+    text: 'Khách nước ngoài quá hạn tạm trú, chỉ đưa ảnh chụp hộ chiếu trên điện thoại → xử lý ban đầu thế nào?',
   },
   {
-    category: 'anm',
-    kind: 'scenario',
-    text: 'Tình huống: Phát hiện tài khoản Facebook cư trú trên địa bàn phường đăng tin sai sự thật gây hoang mang về công tác giải phóng mặt bằng. Tổ An ninh Công an phường phối hợp xác minh, lập hồ sơ và đề xuất xử lý theo Luật An ninh mạng 2025 (116/2025/QH15) thế nào?',
+    focus: 'anm',
+    tag: 'An ninh mạng',
+    text: 'Phát hiện tài khoản Facebook trên địa bàn đăng tin sai sự thật → quy trình xác minh & thu chứng cứ số?',
   },
   {
-    category: 'vphc',
-    kind: 'quick',
-    text: 'Hành vi không khai báo tạm trú cho người nước ngoài tại cơ sở lưu trú bị xử phạt theo điều, khoản nào của Nghị định 282/2025/NĐ-CP hiện hành?',
+    focus: 'cutru',
+    tag: 'Lưu trú • NĐ 282/2025',
+    text: 'Nhà nghỉ không khai báo tạm trú cho 2 khách nước ngoài, chủ cơ sở quanh co → lập biên bản và xử phạt ra sao?',
   },
   {
-    category: 'doanhnghiep',
-    kind: 'scenario',
-    text: 'Tình huống: Cơ sở kinh doanh dịch vụ lưu trú / karaoke hoạt động khi chưa có Giấy chứng nhận đủ điều kiện về ANTT và có dấu hiệu tụ tập phức tạp. Quy trình kiểm tra, lập biên bản và xử lý theo quy định hiện hành?',
-  },
-  {
-    category: 'cutru',
-    kind: 'quick',
-    text: 'Các điểm mới về đăng ký thường trú, tạm trú và xóa đăng ký cư trú theo Luật Cư trú hợp nhất (VBHN 06/VBHN-VPQH năm 2026 sửa đổi bởi Luật 118/2025/QH15) là gì?',
-  },
-  {
-    category: 'kntc',
-    kind: 'scenario',
-    text: 'Tình huống: Công dân đến trụ sở Công an phường gửi đơn tố cáo nặc danh kèm chứng cứ về hành vi tụ tập khiếu kiện đông người trái phép. Thẩm quyền tiếp nhận, phân loại và thời hạn xử lý thế nào?',
-  },
-  {
-    category: 'hinhsu',
-    kind: 'scenario',
-    text: 'Tình huống: Người dân trình báo vụ việc có dấu hiệu lừa đảo chiếm đoạt tài sản qua mạng trên địa bàn phường. Thẩm quyền tiếp nhận, xác minh sơ bộ và chuyển tin báo tội phạm của Công an phường theo BLTTHS hiện hành?',
-  },
-  {
-    category: 'dansu',
-    kind: 'scenario',
-    text: 'Tình huống: Mâu thuẫn tranh chấp lối đi chung giữa hai hộ dân có nguy cơ dẫn đến xô xát, mất ANTT. Tổ An ninh phối hợp lực lượng bảo vệ ANTT ở cơ sở hòa giải và phòng ngừa thế nào cho đúng thẩm quyền?',
-  },
-  {
-    category: 'noibo',
-    kind: 'quick',
-    text: 'Rà soát các văn bản, quy trình nội bộ đã nạp trong kho Google Drive của Tổ An ninh liên quan đến công tác quản lý địa bàn.',
+    focus: 'anm',
+    tag: 'Lừa đảo công nghệ cao',
+    text: 'Dân đến trình báo bị lừa chuyển tiền qua mạng → Công an phường tiếp nhận, phong tỏa & chuyển hồ sơ thế nào?',
   },
 ];
+
+export const SAMPLE_QUESTIONS = STARTER_PROMPTS;
 
 export const MANDATORY_DISCLAIMER =
   'Thông tin hỗ trợ tra cứu nhanh; cần đối chiếu bản gốc trên Công báo / CSDLQG về VBPL trước khi áp dụng.';

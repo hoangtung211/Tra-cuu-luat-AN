@@ -1,10 +1,10 @@
 {
-  "name": "Tra cứu Pháp luật Tổ An ninh",
-  "short_name": "Luật AN",
-  "description": "Webapp tra cứu văn bản quy phạm pháp luật Việt Nam phục vụ Tổ An ninh Công an phường",
+  "name": "AN-NINH // OPS — Trợ lý Pháp luật & Nghiệp vụ",
+  "short_name": "AN-NINH OPS",
+  "description": "Chatbot tư vấn pháp luật & nghiệp vụ Công an chuyên sâu Người nước ngoài và An ninh mạng",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0F294A",
-  "theme_color": "#0F294A",
+  "background_color": "#060A12",
+  "theme_color": "#070B14",
   "lang": "vi"
 }
